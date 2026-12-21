@@ -1,0 +1,234 @@
+"""Configuration registry: dynamic parameter definitions, validation and cross-parameter
+constraints. Nothing outside this module hard-codes the list of tunable parameters; the
+optimizer, adapters and API all read it from a :class:`ConfigurationRegistry` instance."""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Callable, Mapping
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+ParamType = Literal["int", "float", "bool", "categorical"]
+ParamValue = int | float | bool | str
+
+
+class ParameterDefinition(BaseModel):
+    """Schema for one tunable parameter (spec section 6)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: str
+    display_name: str
+    category: str
+    type: ParamType
+    default: ParamValue
+    minimum: float | None = None
+    maximum: float | None = None
+    step: float | None = None
+    choices: tuple[ParamValue, ...] | None = None
+    tunable: bool = True
+    # Parameter is only active when every listed parameter takes one of the listed values.
+    depends_on: dict[str, tuple[ParamValue, ...]] = Field(default_factory=dict)
+    requires_reindex: bool = False
+    description: str = ""
+
+    @model_validator(mode="after")
+    def _check_definition(self) -> ParameterDefinition:
+        if self.type in ("int", "float") and (self.minimum is None or self.maximum is None):
+            raise ValueError(f"{self.id}: numeric parameters need minimum and maximum")
+        if self.type == "categorical" and not self.choices:
+            raise ValueError(f"{self.id}: categorical parameters need choices")
+        return self
+
+    def check_value(self, value: Any) -> str | None:
+        """Return an error message, or None when ``value`` is valid for this parameter."""
+        if self.type == "bool":
+            return None if isinstance(value, bool) else f"{self.id}: expected bool, got {value!r}"
+        if self.type == "categorical":
+            assert self.choices is not None
+            return None if value in self.choices else (
+                f"{self.id}: {value!r} is not one of {list(self.choices)}"
+            )
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            return f"{self.id}: expected number, got {value!r}"
+        if self.type == "int" and (isinstance(value, float) and not value.is_integer()):
+            return f"{self.id}: expected int, got {value!r}"
+        assert self.minimum is not None and self.maximum is not None
+        if not (self.minimum <= value <= self.maximum):
+            return f"{self.id}: {value} outside [{self.minimum}, {self.maximum}]"
+        if self.step:
+            n = (value - self.minimum) / self.step
+            if abs(n - round(n)) > 1e-9:
+                return f"{self.id}: {value} is not on the step grid ({self.minimum} + k*{self.step})"
+        return None
+
+    def coerce(self, value: Any) -> ParamValue:
+        if self.type == "float":
+            return float(value)
+        if self.type == "int":
+            return int(value)
+        return value  # type: ignore[no-any-return]
+
+
+class Constraint(BaseModel):
+    """Cross-parameter constraint evaluated on normalized values."""
+
+    model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
+
+    id: str
+    message: str
+    check: Callable[[Mapping[str, Any]], bool]
+
+
+class ValidationResult(BaseModel):
+    valid: bool
+    errors: list[str] = Field(default_factory=list)
+
+
+class ConfigurationRegistry:
+    def __init__(
+        self, parameters: list[ParameterDefinition], constraints: list[Constraint] | None = None
+    ) -> None:
+        ids = [p.id for p in parameters]
+        if len(ids) != len(set(ids)):
+            raise ValueError("duplicate parameter ids")
+        self._params: dict[str, ParameterDefinition] = {p.id: p for p in parameters}
+        self.constraints: tuple[Constraint, ...] = tuple(constraints or [])
+        for p in parameters:
+            for dep in p.depends_on:
+                if dep not in self._params:
+                    raise ValueError(f"{p.id} depends on unknown parameter {dep}")
+
+    @property
+    def parameters(self) -> list[ParameterDefinition]:
+        return list(self._params.values())
+
+    def get(self, param_id: str) -> ParameterDefinition:
+        return self._params[param_id]
+
+    def defaults(self) -> dict[str, ParamValue]:
+        return {p.id: p.default for p in self._params.values()}
+
+    def is_active(self, param_id: str, values: Mapping[str, Any]) -> bool:
+        p = self._params[param_id]
+        return all(values.get(dep, self._params[dep].default) in allowed
+                   for dep, allowed in p.depends_on.items())
+
+    def normalize(self, values: Mapping[str, Any]) -> dict[str, ParamValue]:
+        """Fill missing values with defaults, coerce float types, and reset parameters whose
+        activating condition is not met to their default (so equivalent configurations hash
+        identically)."""
+        merged: dict[str, Any] = {**self.defaults(), **values}
+        for pid, p in self._params.items():
+            if pid in merged and p.check_value(merged[pid]) is None:
+                merged[pid] = p.coerce(merged[pid])
+        for pid, p in self._params.items():
+            if not self.is_active(pid, merged):
+                merged[pid] = p.default
+        return {pid: merged[pid] for pid in self._params if pid in merged} | {
+            k: v for k, v in merged.items() if k not in self._params
+        }
+
+    def validate(self, values: Mapping[str, Any]) -> ValidationResult:
+        errors: list[str] = []
+        for key in values:
+            if key not in self._params:
+                errors.append(f"unknown parameter: {key}")
+        merged = {**self.defaults(), **{k: v for k, v in values.items() if k in self._params}}
+        for pid, p in self._params.items():
+            err = p.check_value(merged[pid])
+            if err:
+                errors.append(err)
+        if errors:
+            return ValidationResult(valid=False, errors=errors)
+        norm = self.normalize(merged)
+        for c in self.constraints:
+            if not c.check(norm):
+                errors.append(f"constraint {c.id}: {c.message}")
+        return ValidationResult(valid=not errors, errors=errors)
+
+    def requires_reindex(self, old: Mapping[str, Any], new: Mapping[str, Any]) -> bool:
+        a, b = self.normalize(old), self.normalize(new)
+        return any(p.requires_reindex and a[p.id] != b[p.id] for p in self._params.values())
+
+    def grid_size_hint(self, pid: str) -> int | None:
+        p = self._params[pid]
+        if p.type == "categorical":
+            return len(p.choices or ())
+        if p.type == "bool":
+            return 2
+        if p.step and p.minimum is not None and p.maximum is not None:
+            return int(math.floor((p.maximum - p.minimum) / p.step + 1e-9)) + 1
+        return None
+
+
+def _chunk_constraints() -> list[Constraint]:
+    return [
+        Constraint(
+            id="overlap_lt_chunk_size",
+            message="chunk_overlap must be smaller than chunk_size",
+            check=lambda v: v["chunk_overlap"] < v["chunk_size"],
+        ),
+        Constraint(
+            id="top_k_le_candidate_pool",
+            message="top_k must not exceed reranker_candidate_pool when reranking is enabled",
+            check=lambda v: (not v["reranker_enabled"])
+            or v["top_k"] <= v["reranker_candidate_pool"],
+        ),
+    ]
+
+
+def default_registry() -> ConfigurationRegistry:
+    """Parameters supported by the reference (synthetic legal) RAG pipeline."""
+    P = ParameterDefinition
+    return ConfigurationRegistry(
+        [
+            P(id="chunk_size", display_name="Chunk size", category="document_processing",
+              type="int", default=1000, minimum=200, maximum=2000, step=100, requires_reindex=True,
+              description="Target chunk length in tokens."),
+            P(id="chunk_overlap", display_name="Chunk overlap", category="document_processing",
+              type="int", default=100, minimum=0, maximum=300, step=25, requires_reindex=True,
+              description="Tokens shared between adjacent chunks; must be < chunk_size."),
+            P(id="chunking_strategy", display_name="Chunking strategy",
+              category="document_processing", type="categorical", default="fixed",
+              choices=("fixed", "recursive", "semantic"), requires_reindex=True,
+              description="How documents are split into chunks."),
+            P(id="embedding_model", display_name="Embedding model", category="embeddings",
+              type="categorical", default="sim-embed-small",
+              choices=("sim-embed-small", "sim-embed-large"), requires_reindex=True,
+              description="Simulated embedding model (deterministic; no external API)."),
+            P(id="retrieval_strategy", display_name="Retrieval strategy", category="retrieval",
+              type="categorical", default="dense",
+              choices=("dense", "sparse", "hybrid", "multi_query"),
+              description="Retrieval algorithm."),
+            P(id="top_k", display_name="Top K", category="retrieval", type="int", default=5,
+              minimum=1, maximum=20, step=1, description="Documents passed to generation."),
+            P(id="bm25_weight", display_name="BM25 weight", category="retrieval", type="float",
+              default=0.5, minimum=0.0, maximum=1.0, step=0.05,
+              depends_on={"retrieval_strategy": ("hybrid",)},
+              description="Weight of sparse scores in hybrid fusion; dense weight = 1 - bm25_weight "
+                          "so weights are normalized by construction."),
+            P(id="reranker_enabled", display_name="Reranker enabled", category="reranking",
+              type="bool", default=False, description="Rerank a candidate pool before top_k."),
+            P(id="reranker_candidate_pool", display_name="Reranker candidate pool",
+              category="reranking", type="int", default=20, minimum=5, maximum=50, step=5,
+              depends_on={"reranker_enabled": (True,)},
+              description="Candidates retrieved before reranking."),
+            P(id="temperature", display_name="Temperature", category="generation", type="float",
+              default=0.2, minimum=0.0, maximum=1.0, step=0.1,
+              description="Sampling temperature."),
+            P(id="max_output_tokens", display_name="Max output tokens", category="generation",
+              type="int", default=256, minimum=64, maximum=1024, step=64,
+              description="Generation length cap; drives output-token cost."),
+            P(id="system_prompt_version", display_name="System prompt version",
+              category="generation", type="categorical", default="v1",
+              choices=("v1", "v2", "v3"), description="Versioned system prompt template."),
+            P(id="abstention_threshold", display_name="Abstention threshold",
+              category="generation", type="float", default=0.0, minimum=0.0, maximum=1.0,
+              step=0.05,
+              description="Abstain when retrieval confidence falls below this value."),
+        ],
+        _chunk_constraints(),
+    )

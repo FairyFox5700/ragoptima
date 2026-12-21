@@ -1,0 +1,65 @@
+........................................................................ [ 32%]
+........................................................................ [ 65%]
+........................................................................ [ 98%]
+....                                                                     [100%]
+============================== warnings summary ===============================
+.venv\Lib\site-packages\fastapi\testclient.py:1
+  C:\Users\tysch\Documents\RAGOptima\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=============================== tests coverage ================================
+______________ coverage: platform win32, python 3.12.15-final-0 _______________
+
+Name                                         Stmts   Miss  Cover   Missing
+--------------------------------------------------------------------------
+src\ragoptima\__init__.py                        1      0   100%
+src\ragoptima\adapters\__init__.py               0      0   100%
+src\ragoptima\adapters\base.py                  54      0   100%
+src\ragoptima\adapters\synthetic.py             54      0   100%
+src\ragoptima\analytics\__init__.py              0      0   100%
+src\ragoptima\analytics\comparison.py          108      1    99%   67
+src\ragoptima\analytics\pareto.py               16      0   100%
+src\ragoptima\analytics\verdict.py              21      0   100%
+src\ragoptima\api\__init__.py                    0      0   100%
+src\ragoptima\api\app.py                       179      4    98%   124-125, 137, 255
+src\ragoptima\cli.py                           157     14    91%   78, 97-99, 145-154, 213-215, 219
+src\ragoptima\config\__init__.py                 0      0   100%
+src\ragoptima\config\registry.py               125     13    90%   40, 42, 57, 96, 102, 157-164
+src\ragoptima\config\snapshot.py                49      0   100%
+src\ragoptima\datasets\__init__.py               0      0   100%
+src\ragoptima\datasets\model.py                137      3    98%   91, 96, 173
+src\ragoptima\demo.py                           32      2    94%   83, 91
+src\ragoptima\evaluation\__init__.py             0      0   100%
+src\ragoptima\evaluation\aggregate.py           40      0   100%
+src\ragoptima\evaluation\evaluators.py         214      8    96%   42, 77-79, 155, 197, 284, 288
+src\ragoptima\evaluation\metrics.py             85      2    98%   71, 84
+src\ragoptima\experiments\__init__.py            0      0   100%
+src\ragoptima\experiments\runner.py             79      1    99%   71
+src\ragoptima\optimization\__init__.py           0      0   100%
+src\ragoptima\optimization\budget.py            77      0   100%
+src\ragoptima\optimization\engine.py           241      7    97%   90, 130, 135-137, 148, 233
+src\ragoptima\optimization\objectives.py        97      0   100%
+src\ragoptima\optimization\search_space.py     135      7    95%   46, 67, 79, 89-90, 135-136
+src\ragoptima\persistence\__init__.py            0      0   100%
+src\ragoptima\persistence\db.py                 39      1    97%   25
+src\ragoptima\persistence\models.py             91      0   100%
+src\ragoptima\persistence\repository.py        165      6    96%   92, 131, 155-156, 164, 197
+src\ragoptima\service.py                       232     13    94%   126, 176, 204-205, 218-221, 241, 289, 295-299
+src\ragoptima\synthetic\__init__.py              0      0   100%
+src\ragoptima\synthetic\corpus.py              186      3    98%   141, 260, 279
+src\ragoptima\synthetic\pipeline.py            320      6    98%   108, 115, 148-150, 340, 437
+src\ragoptima\synthetic\text.py                 22      1    95%   72
+--------------------------------------------------------------------------
+TOTAL                                         2956     92    97%
+============================= slowest 8 durations =============================
+122.26s call     tests/test_service.py::test_optimization_is_deterministic_for_a_seed
+58.34s call     tests/test_api.py::test_pareto_frontier_for_a_multi_objective_study
+54.27s call     tests/test_service.py::test_nsga2_study_exposes_a_pareto_front_of_validated_trials
+49.83s setup    tests/test_api.py::test_synchronous_optimization_improves_and_validates_on_holdout
+45.00s call     tests/test_service.py::test_poisoned_holdout_does_not_change_the_selected_configuration
+38.93s call     tests/test_service.py::test_optimization_improves_on_baseline_with_real_experiments
+33.17s call     tests/test_cli.py::test_demo_runs_end_to_end_and_reports_improvement
+31.31s call     tests/test_service.py::test_report_carries_an_honest_verdict
+220 passed, 1 warning in 767.16s (0:12:47)
+done

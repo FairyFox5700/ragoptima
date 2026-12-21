@@ -1,0 +1,48 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ragoptima"
+version = "0.1.0"
+description = "Autonomous RAG optimization, evaluation and experimentation platform (backend milestone 1)"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi",
+  "pydantic>=2",
+  "sqlalchemy>=2",
+  "optuna",
+  "numpy",
+  "pyyaml",
+  "httpx",
+  "uvicorn",
+]
+
+[project.scripts]
+ragoptima = "ragoptima.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ragoptima"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-q -p no:cacheprovider"
+filterwarnings = ["ignore::optuna.exceptions.ExperimentalWarning"]
+
+[tool.coverage.run]
+source = ["src/ragoptima"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+mypy_path = "src"

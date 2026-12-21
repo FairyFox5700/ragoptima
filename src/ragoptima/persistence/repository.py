@@ -1,0 +1,275 @@
+"""Repository over the SQLAlchemy models."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy import event, func, select
+from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import get_history
+
+from ragoptima.config.snapshot import ConfigSnapshot
+from ragoptima.datasets.model import DatasetVersion, TestCase
+from ragoptima.evaluation.aggregate import AggregateResult
+from ragoptima.evaluation.evaluators import CaseEvaluation
+from ragoptima.optimization.engine import TrialRecord
+from ragoptima.persistence.db import Database
+from ragoptima.persistence.models import (
+    ConfigSnapshotRow,
+    DatasetVersionRow,
+    EvaluationRow,
+    ExportRow,
+    StudyRow,
+    TrialCaseRow,
+    TrialRow,
+)
+
+
+class ImmutableRecordError(RuntimeError):
+    """Raised on any attempt to UPDATE or DELETE an immutable record."""
+
+
+def _guard_immutable(model: type) -> None:
+    @event.listens_for(model, "before_update")
+    def _no_update(_m: Any, _c: Any, target: Any) -> None:
+        raise ImmutableRecordError(f"{type(target).__name__} rows are immutable")
+
+    @event.listens_for(model, "before_delete")
+    def _no_delete(_m: Any, _c: Any, target: Any) -> None:
+        raise ImmutableRecordError(f"{type(target).__name__} rows are immutable")
+
+
+for _model in (ConfigSnapshotRow, DatasetVersionRow, TrialRow, TrialCaseRow, EvaluationRow):
+    _guard_immutable(_model)
+
+_ = get_history  # imported for downstream debugging helpers
+
+
+def _study_dict(r: StudyRow) -> dict[str, Any]:
+    return {
+        "id": r.id, "name": r.name, "algorithm": r.algorithm, "status": r.status,
+        "spec": r.spec_json, "baseline_config_id": r.baseline_config_id,
+        "dataset_key": r.dataset_key, "simulated": r.simulated, "stop_reason": r.stop_reason,
+        "summary": r.summary_json, "created_at": r.created_at.isoformat(),
+    }
+
+
+def _trial_dict(r: TrialRow) -> dict[str, Any]:
+    return {
+        "id": r.id, "study_id": r.study_id, "number": r.number, "state": r.state,
+        "config_id": r.config_id, "config": r.config_json, "config_hash": r.config_hash,
+        "partition": r.partition, "metrics": r.metrics_json, "score": r.score,
+        "feasible": r.feasible, "violations": r.violations_json, "cost": r.cost,
+        "cached": r.cached, "error": r.error, "created_at": r.created_at.isoformat(),
+    }
+
+
+class Repository:
+    def __init__(self, db: Database) -> None:
+        self.db = db
+
+    # ------------------------------------------------------------ config snapshots
+    def save_snapshot(self, s: ConfigSnapshot) -> str:
+        with self.db.session() as ses:
+            if ses.get(ConfigSnapshotRow, s.config_id) is None:
+                ses.add(ConfigSnapshotRow(
+                    config_id=s.config_id, version=s.version, values_json=dict(s.values),
+                    hash=s.hash, parent_id=s.parent_id, description=s.description,
+                    created_at=s.created_at))
+        return s.config_id
+
+    @staticmethod
+    def _snap(r: ConfigSnapshotRow) -> ConfigSnapshot:
+        return ConfigSnapshot(config_id=r.config_id, version=r.version, values=r.values_json,
+                              hash=r.hash, created_at=r.created_at, parent_id=r.parent_id,
+                              description=r.description)
+
+    def get_snapshot(self, config_id: str) -> ConfigSnapshot:
+        with self.db.session() as ses:
+            row = ses.get(ConfigSnapshotRow, config_id)
+            if row is None:
+                raise KeyError(config_id)
+            return self._snap(row)
+
+    def snapshot_history(self, config_id: str) -> list[ConfigSnapshot]:
+        chain: list[ConfigSnapshot] = []
+        cur: str | None = config_id
+        while cur:
+            s = self.get_snapshot(cur)
+            chain.append(s)
+            cur = s.parent_id
+        return list(reversed(chain))
+
+    def list_snapshots(self) -> list[ConfigSnapshot]:
+        with self.db.session() as ses:
+            rows = ses.scalars(select(ConfigSnapshotRow).order_by(ConfigSnapshotRow.created_at)).all()
+            return [self._snap(r) for r in rows]
+
+    def export_snapshot(self, config_id: str, fmt: str) -> str:
+        s = self.get_snapshot(config_id)
+        if fmt == "json":
+            return s.to_json()
+        if fmt == "yaml":
+            return s.to_yaml()
+        raise ValueError(f"unsupported export format {fmt!r}; use json or yaml")
+
+    # ------------------------------------------------------------ dataset versions
+    def save_dataset_version(self, dv: DatasetVersion) -> str:
+        with self.db.session() as ses:
+            if ses.get(DatasetVersionRow, dv.content_hash) is None:
+                ses.add(DatasetVersionRow(
+                    content_hash=dv.content_hash, name=dv.name, version=dv.version,
+                    cases_json=[c.model_dump(mode="json") for c in dv.cases],
+                    partitions_json={k: list(v) for k, v in dv.partitions.items()}))
+        return dv.content_hash
+
+    def get_dataset_version(self, key: str) -> DatasetVersion:
+        with self.db.session() as ses:
+            r = ses.get(DatasetVersionRow, key)
+            if r is None:
+                raise KeyError(key)
+            return DatasetVersion.create(
+                r.name, [TestCase.model_validate(c) for c in r.cases_json],
+                r.partitions_json, version=r.version)
+
+    # ------------------------------------------------------------ studies
+    def create_study(self, name: str, algorithm: str, spec: dict[str, Any],
+                     baseline_config_id: str, dataset_key: str, simulated: bool) -> str:
+        with self.db.session() as ses:
+            row = StudyRow(name=name, algorithm=algorithm, spec_json=spec,
+                           baseline_config_id=baseline_config_id, dataset_key=dataset_key,
+                           simulated=simulated, status="created")
+            ses.add(row)
+            ses.flush()
+            return row.id
+
+    def get_study(self, study_id: str) -> dict[str, Any]:
+        with self.db.session() as ses:
+            row = ses.get(StudyRow, study_id)
+            if row is None:
+                raise KeyError(study_id)
+            return _study_dict(row)
+
+    def list_studies(self) -> list[dict[str, Any]]:
+        with self.db.session() as ses:
+            return [_study_dict(r) for r in
+                    ses.scalars(select(StudyRow).order_by(StudyRow.created_at)).all()]
+
+    def set_study_status(self, study_id: str, status: str, stop_reason: str | None = None,
+                         summary: dict[str, Any] | None = None) -> None:
+        with self.db.session() as ses:
+            row = ses.get(StudyRow, study_id)
+            if row is None:
+                raise KeyError(study_id)
+            row.status = status
+            if stop_reason is not None:
+                row.stop_reason = stop_reason
+            if summary is not None:
+                row.summary_json = summary
+            row.updated_at = datetime.now(UTC)
+
+    # ------------------------------------------------------------ trials
+    def _exists(self, ses: Session, study_id: str, number: int) -> bool:
+        count = ses.scalar(select(func.count()).select_from(TrialRow).where(
+            TrialRow.study_id == study_id, TrialRow.number == number))
+        return (count or 0) > 0
+
+    def add_trial(self, study_id: str, rec: TrialRecord, partition: str, config_id: str | None,
+                  case_evaluations: list[CaseEvaluation]) -> None:
+        with self.db.session() as ses:
+            if self._exists(ses, study_id, rec.trial_id):
+                raise ValueError(f"trial {rec.trial_id} already recorded for study {study_id}")
+            row = TrialRow(
+                study_id=study_id, number=rec.trial_id, state="complete", config_id=config_id,
+                config_json=rec.config, config_hash=rec.config_hash, partition=partition,
+                metrics_json=rec.metrics, score=rec.score, feasible=rec.feasible,
+                violations_json=rec.violations, cost=rec.cost, cached=rec.cached)
+            ses.add(row)
+            ses.flush()
+            for ce in case_evaluations:
+                ses.add(TrialCaseRow(trial_id=row.id, case_id=ce.case_id,
+                                     result_json=ce.model_dump(mode="json")))
+
+    def add_failed_trial(self, study_id: str, number: int, reason: str,
+                         config: dict[str, Any] | None = None) -> None:
+        with self.db.session() as ses:
+            if self._exists(ses, study_id, number):
+                raise ValueError(f"trial {number} already recorded for study {study_id}")
+            ses.add(TrialRow(study_id=study_id, number=number, state="failed",
+                             config_json=config or {}, metrics_json={}, score=None,
+                             feasible=False, violations_json=[], error=reason))
+
+    def list_trials(self, study_id: str, state: str | None = None, sort: str = "number",
+                    descending: bool = False, limit: int | None = None,
+                    offset: int = 0) -> list[dict[str, Any]]:
+        cols = {"number": TrialRow.number, "score": TrialRow.score, "cost": TrialRow.cost,
+                "created_at": TrialRow.created_at}
+        if sort not in cols:
+            raise ValueError(f"cannot sort by {sort!r}; choose from {sorted(cols)}")
+        q = select(TrialRow).where(TrialRow.study_id == study_id)
+        if state:
+            q = q.where(TrialRow.state == state)
+        col = cols[sort]
+        q = q.order_by(col.desc() if descending else col.asc(), TrialRow.number)
+        if limit is not None:
+            q = q.limit(limit).offset(offset)
+        with self.db.session() as ses:
+            return [_trial_dict(r) for r in ses.scalars(q).all()]
+
+    def count_trials(self, study_id: str, state: str | None = None) -> int:
+        q = select(func.count()).select_from(TrialRow).where(TrialRow.study_id == study_id)
+        if state:
+            q = q.where(TrialRow.state == state)
+        with self.db.session() as ses:
+            return int(ses.scalar(q) or 0)
+
+    # ------------------------------------------------------------ evaluations
+    def save_evaluation(self, kind: str, partition: str, study_id: str | None, config_id: str,
+                        aggregate: AggregateResult, case_evaluations: list[CaseEvaluation],
+                        cost: float, simulated: bool) -> str:
+        with self.db.session() as ses:
+            row = EvaluationRow(
+                kind=kind, partition=partition, study_id=study_id, config_id=config_id,
+                aggregate_json=aggregate.model_dump(mode="json"),
+                cases_json=[c.model_dump(mode="json") for c in case_evaluations],
+                cost=cost, simulated=simulated)
+            ses.add(row)
+            ses.flush()
+            return row.id
+
+    @staticmethod
+    def _eval(r: EvaluationRow) -> dict[str, Any]:
+        return {
+            "id": r.id, "kind": r.kind, "partition": r.partition, "study_id": r.study_id,
+            "config_id": r.config_id, "aggregate": AggregateResult.model_validate(r.aggregate_json),
+            "case_evaluations": [CaseEvaluation.model_validate(c) for c in r.cases_json],
+            "cost": r.cost, "simulated": r.simulated, "created_at": r.created_at.isoformat(),
+        }
+
+    def get_evaluation(self, evaluation_id: str) -> dict[str, Any]:
+        with self.db.session() as ses:
+            r = ses.get(EvaluationRow, evaluation_id)
+            if r is None:
+                raise KeyError(evaluation_id)
+            return self._eval(r)
+
+    def list_evaluations(self, study_id: str | None = None, kind: str | None = None) -> list[dict[str, Any]]:
+        q = select(EvaluationRow).order_by(EvaluationRow.created_at)
+        if study_id:
+            q = q.where(EvaluationRow.study_id == study_id)
+        if kind:
+            q = q.where(EvaluationRow.kind == kind)
+        with self.db.session() as ses:
+            return [self._eval(r) for r in ses.scalars(q).all()]
+
+    # ------------------------------------------------------------ exports
+    def save_export(self, study_id: str, config_id: str, fmt: str, approved_by: str,
+                    holdout_evaluation_id: str | None, payload: str) -> str:
+        with self.db.session() as ses:
+            row = ExportRow(study_id=study_id, config_id=config_id, fmt=fmt,
+                            approved_by=approved_by,
+                            holdout_evaluation_id=holdout_evaluation_id, payload=payload)
+            ses.add(row)
+            ses.flush()
+            return row.id

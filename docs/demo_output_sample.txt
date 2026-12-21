@@ -1,0 +1,113 @@
+==============================================================================
+RAGOptima demo - legal document RAG optimization
+*** SIMULATED: synthetic documents, simulated retrieval/generation, simulated latency and cost. Not production measurements. ***
+Dataset synthetic-legal-v1 (hash 469bf4328458): 145 cases -> holdout=37, train=87, validation=21  (holdout is untouched until the final validation)
+Algorithm: tpe | budget: {'max_trials': 30, 'min_delta': 0.0} | seed=0
+Strategy: Quality-first: scalar score = weighted mean of min-max-normalized objectives, with correctness, faithfulness and hallucination dominating; latency and cost only break ties.
+==============================================================================
+Running baseline + optimization on the TRAIN partition ...
+  trial   0  run     score=0.8423  chunk=800/150 fixed multi_query k=6 rerank=False prompt=v2
+  trial   1  run     score=0.7644  chunk=1000/175 fixed dense k=12 rerank=False prompt=v2
+  trial   2  run     score=0.7721  chunk=900/125 fixed sparse k=9 rerank=False prompt=v3
+  trial   3  run     score=0.8114  chunk=500/25 fixed multi_query k=3 rerank=True prompt=v2
+  trial   4  run     score=0.7323  chunk=900/150 recursive multi_query k=2 rerank=False prompt=v3
+  trial   5  run     score=0.6955  chunk=900/25 fixed hybrid k=9 rerank=True prompt=v3
+  trial   6  run     score=0.7794  chunk=1100/150 recursive hybrid k=9 rerank=False prompt=v3
+  trial   7  run     score=0.7706  chunk=900/75 semantic hybrid k=6 rerank=True prompt=v2
+  trial   8  run     score=0.7675  chunk=1000/175 fixed multi_query k=11 rerank=False prompt=v2
+  trial   9  run     score=0.7231  chunk=700/75 fixed sparse k=2 rerank=False prompt=v2
+  trial  10  run     score=0.5591  chunk=800/100 fixed multi_query k=3 rerank=False prompt=v1
+  trial  11  run     score=0.7472  chunk=500/0 fixed multi_query k=3 rerank=True prompt=v2
+  trial  12  run     score=0.8288  chunk=500/200 fixed multi_query k=5 rerank=True prompt=v2
+  trial  13  run     score=0.7658  chunk=700/125 fixed sparse k=7 rerank=False prompt=v2
+  trial  14  run     score=0.8119  chunk=600/200 semantic multi_query k=5 rerank=True prompt=v2
+  trial  15  run     score=0.7450  chunk=1200/150 fixed multi_query k=5 rerank=False prompt=v2
+  trial  16  run     score=0.7609  chunk=500/200 fixed multi_query k=8 rerank=False prompt=v2
+  trial  17  run     score=0.8634  chunk=900/125 fixed multi_query k=6 rerank=False prompt=v2
+  trial  18  run     score=0.8851  chunk=1100/75 fixed multi_query k=7 rerank=False prompt=v2
+  trial  19  run     score=0.7927  chunk=1200/50 fixed multi_query k=5 rerank=True prompt=v1
+  trial  20  run     score=0.8727  chunk=1000/100 fixed hybrid k=5 rerank=False prompt=v2
+  trial  21  run     score=0.8168  chunk=1000/125 fixed multi_query k=7 rerank=False prompt=v2
+  trial  22  run     score=0.8560  chunk=1200/50 fixed hybrid k=4 rerank=False prompt=v2
+  trial  23  run     score=0.8449  chunk=800/100 fixed hybrid k=3 rerank=False prompt=v2
+  trial  24  run     score=0.7994  chunk=900/75 fixed multi_query k=3 rerank=False prompt=v2
+  trial  25  run     score=0.8634  chunk=1000/75 fixed hybrid k=7 rerank=False prompt=v2
+  trial  26  run     score=0.8188  chunk=800/100 fixed multi_query k=4 rerank=False prompt=v2
+  trial  27  run     score=0.7958  chunk=1200/50 fixed multi_query k=7 rerank=False prompt=v2
+  trial  28  run     score=0.8152  chunk=1000/75 fixed multi_query k=8 rerank=False prompt=v2
+  trial  29  run     score=0.8274  chunk=800/150 fixed hybrid k=7 rerank=False prompt=v2
+
+BASELINE vs OPTIMIZED (train partition = what the optimizer saw)
+  metric                      baseline   winner(val)
+  answer_correctness            0.6422        0.8524
+  faithfulness                  0.9374        0.9895
+  hallucination_rate            0.3448        0.0952
+  recall@k                      0.7989        0.9912
+  context_precision             0.2308        0.3421
+  citation_accuracy             0.3780        0.3775
+  abstention_accuracy           0.8736        0.8571
+  p95_latency_ms             2004.4707     3054.7397
+  cost_per_query                0.0022        0.0037
+
+Search: 30 trials, stop reason = max_trials, cost spent = 9.2858 (simulated currency units)
+Score (scalar, normalized): baseline 0.6253 -> best 0.8634 (train improvement +0.2381)
+
+Best configuration (changed parameters only):
+  abstention_threshold       0.0 -> 0.7
+  chunk_overlap              100 -> 125
+  chunk_size                 1000 -> 900
+  max_output_tokens          256 -> 384
+  retrieval_strategy         'dense' -> 'multi_query'
+  system_prompt_version      'v1' -> 'v2'
+  temperature                0.2 -> 0.1
+  top_k                      5 -> 6
+
+HOLDOUT (untouched during search/selection; evaluated once)
+  metric                      baseline        winner
+  answer_correctness            0.5704        0.8271
+  faithfulness                  0.9626        0.9947
+  hallucination_rate            0.2432        0.0541
+  recall@k                      0.6793        0.9432
+  context_precision             0.2000        0.3182
+  citation_accuracy             0.3482        0.3708
+  abstention_accuracy           0.8919        0.8649
+  p95_latency_ms             2123.5897     3279.0690
+  cost_per_query                0.0021        0.0037
+
+Paired comparison on holdout (bootstrap 95% CI):
+  recall@k               delta=+0.2639  CI[+0.1439, +0.3864]  n=33  significant
+  context_precision      delta=+0.1182  CI[+0.0323, +0.2182]  n=33  significant
+  answer_correctness     delta=+0.2568  CI[+0.0946, +0.4054]  n=37  significant
+  abstention_accuracy    delta=-0.0270  CI[-0.1892, +0.1351]  n=37  not significant
+  faithfulness           delta=+0.0084  CI[-0.0038, +0.0225]  n=28  not significant
+  hallucination_rate     delta=-0.1892  CI[-0.3514, -0.0270]  n=37  significant
+  citation_accuracy      delta=+0.0357  CI[-0.0762, +0.1512]  n=28  not significant
+
+Regression check: Improved: answer_correctness increased (0.57 -> 0.827), recall@k increased (0.679 -> 0.943), faithfulness increased (0.963 -> 0.995), citation_accuracy increased (0.348 -> 0.371), context_precision increased (0.2 -> 0.318), context_recall increased (0.644 -> 0.922), mrr increased (0.551 -> 0.882), ndcg@k increased (0.546 -> 0.896), precision@k increased (0.225 -> 0.357), hit_rate@k increased (0.788 -> 0.97), answer_relevance increased (0.508 -> 0.64), hallucination_rate decreased (0.243 -> 0.0541). Regressions: p95_latency_ms increased (2.12e+03 -> 3.28e+03): increased by 54% (> allowed 25%); cost_per_query increased (0.00213 -> 0.00367): increased by 72% (> allowed 25%). This configuration does not satisfy the quality constraints.
+Holdout scalar-score improvement: +0.2142
+
+Export (YAML) - Configuration exported only; it was not applied to any production system. Applying it is a manual, separately approved step.
+config_id: 6f7861e7-1231-4fa0-a274-a79fe92d75c6
+created_at: '2026-11-29T11:19:45.280448'
+description: validation candidate (trial 17)
+hash: ff7d18962aba42efed788494ff316af943b0e28186a407a906bc60475de70dcd
+parent_id: 48095ac1-46e9-46cc-a355-455335a9d7d5
+values:
+  abstention_threshold: 0.7
+  bm25_weight: 0.5
+  chunk_overlap: 125
+  chunk_size: 900
+  chunking_strategy: fixed
+  embedding_model: sim-embed-small
+  max_output_tokens: 384
+  reranker_candidate_pool: 20
+  reranker_enabled: false
+  retrieval_strategy: multi_query
+  system_prompt_version: v2
+  temperature: 0.1
+  top_k: 6
+version: 2
+
+Persisted to demo_final/ragoptima.db (study 48f6192a-61d6-4956-80e3-ee09ed2d790a).
+Limitations: Optimizer-selected scores on train/validation are optimistically biased; only the holdout numbers are unbiased, and they come from a single evaluation. | Holdout evaluation used n=37 cases; bootstrap confidence intervals treat cases as independent and small differences are not claimed significant. | Metrics are deterministic lexical heuristics (no LLM judge, no human labels).
+RESULT: The holdout score improved (+0.2142) but regressions were detected in: p95_latency_ms, cost_per_query. Do not deploy without reviewing these trade-offs.

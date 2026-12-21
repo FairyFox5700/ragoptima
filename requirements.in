@@ -1,0 +1,8 @@
+fastapi
+pydantic>=2
+sqlalchemy>=2
+optuna
+numpy
+pyyaml
+httpx
+uvicorn

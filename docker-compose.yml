@@ -1,0 +1,50 @@
+# Local stack: the API with SQLite on a named volume. No paid external services are needed.
+#
+#   docker compose up --build
+#   curl http://localhost:8000/health
+#
+# PostgreSQL is the production target. The optional `postgres` profile starts a database, but
+# the application image does not ship a PostgreSQL driver yet and no Alembic migrations exist
+# (the schema is created with create_all). See ARCHITECTURE.md "Persistence" before using it.
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      RAGOPTIMA_DATA_DIR: /data
+    volumes:
+      - ragoptima-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).status == 200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+  demo:
+    build: .
+    profiles: ["demo"]
+    command: ["ragoptima", "demo", "--trials", "30", "--data-dir", "/data"]
+    volumes:
+      - ragoptima-data:/data
+
+  postgres:
+    image: postgres:16
+    profiles: ["postgres"]
+    environment:
+      POSTGRES_USER: ragoptima
+      POSTGRES_PASSWORD: change-me-locally-only
+      POSTGRES_DB: ragoptima
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ragoptima"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  ragoptima-data:
+  pg-data:
