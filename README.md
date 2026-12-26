@@ -40,6 +40,20 @@ top-3 re-evaluated on validation, winner picked there -> winner and baseline eva
 on the holdout -> paired bootstrap comparison, regression check, honest verdict -> approved
 YAML export (nothing is applied anywhere). Results persist to `./data/ragoptima.db`.
 
+```mermaid
+flowchart LR
+    A["Build synthetic corpus<br/>30 contracts · 145 questions"] --> B["Split<br/>87 train / 21 validation / 37 holdout"]
+    B --> C["Baseline eval<br/>(train)"]
+    C --> D["30 TPE trials<br/>(train)"]
+    D --> E["Re-evaluate top-3<br/>(validation)<br/>winner picked"]
+    E --> F["Evaluate winner + baseline<br/>once on holdout"]
+    F --> G["Bootstrap comparison ·<br/>regression check · verdict"]
+    G --> H["Approved YAML export<br/>(nothing applied)"]
+
+    classDef holdout fill:#fff4e5,stroke:#d9822b,color:#333;
+    class F holdout;
+```
+
 Other options: `--algorithm random|grid|tpe|nsga2`, `--mode quality_first|cost_efficiency|balanced`,
 `--max-seconds`, `--max-cost`, `--patience`, `--quiet`. Exit code 0 = improvement found,
 2 = no improvement, 1 = invalid arguments.
