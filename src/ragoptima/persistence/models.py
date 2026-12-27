@@ -85,7 +85,7 @@ class TrialRow(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     study_id: Mapped[str] = mapped_column(ForeignKey("studies.id"), index=True)
     number: Mapped[int] = mapped_column(Integer)
-    state: Mapped[str] = mapped_column(String(16))  # complete | failed
+    state: Mapped[str] = mapped_column(String(16))  # complete | partial | failed
     config_id: Mapped[str | None] = mapped_column(ForeignKey("config_snapshots.config_id"))
     config_json: Mapped[dict[str, Any]] = mapped_column(JSON)
     config_hash: Mapped[str] = mapped_column(String(64), default="")

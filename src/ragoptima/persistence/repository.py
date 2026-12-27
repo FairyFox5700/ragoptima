@@ -181,7 +181,7 @@ class Repository:
             if self._exists(ses, study_id, rec.trial_id):
                 raise ValueError(f"trial {rec.trial_id} already recorded for study {study_id}")
             row = TrialRow(
-                study_id=study_id, number=rec.trial_id, state="complete", config_id=config_id,
+                study_id=study_id, number=rec.trial_id, state="partial" if rec.partial else "complete", config_id=config_id,
                 config_json=rec.config, config_hash=rec.config_hash, partition=partition,
                 metrics_json=rec.metrics, score=rec.score, feasible=rec.feasible,
                 violations_json=rec.violations, cost=rec.cost, cached=rec.cached)

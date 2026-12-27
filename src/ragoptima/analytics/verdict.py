@@ -9,7 +9,8 @@ from pydantic import BaseModel
 
 from ragoptima.analytics.comparison import MetricComparison, RegressionReport
 
-Level = Literal["confirmed", "directional", "improved_with_regressions", "not_confirmed"]
+Level = Literal["confirmed", "directional", "improved_with_regressions", "not_confirmed",
+               "holdout_consumed"]
 
 
 class Verdict(BaseModel):

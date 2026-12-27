@@ -212,7 +212,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def trials(study_id: str, svc: Svc, limit: Annotated[int, Query(ge=1, le=500)] = 50,
                offset: Annotated[int, Query(ge=0)] = 0, sort: str = "number",
                order: Literal["asc", "desc"] = "asc",
-               state: Literal["complete", "failed"] | None = None) -> dict[str, Any]:
+               state: Literal["complete", "partial", "failed"] | None = None) -> dict[str, Any]:
         get_study(svc, study_id)
         try:
             items = svc.repo.list_trials(study_id, state=state, sort=sort,
