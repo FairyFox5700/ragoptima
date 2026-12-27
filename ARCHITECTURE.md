@@ -14,29 +14,43 @@ paid API is used anywhere.
 
 ## 2. Component map
 
-```
-                       +--------------------+
-   CLI (ragoptima)  -->|                    |<--  FastAPI (ragoptima.api.app)
-                       | OptimizationService|
-                       |  (ragoptima.service)|
-                       +----+----+----+-----+
-        baseline/trials     |    |    |      validation / holdout / report / export
-   +------------------------+    |    +-----------------------------+
-   v                              v                                  v
-ExperimentRunner         OptimizationEngine (interface)      analytics: comparison,
- (retries, cost cap)       Random | Grid | TPE | NSGA-II       regressions, verdict, pareto
-   |   ^                          |  Optuna storage (SQLite)
-   v   |                          v
-RAGAdapter (interface)      BudgetTracker (hard stops)
-   |                        ObjectiveSet (normalization, constraints, 3 presets)
-   +-- SyntheticRAGAdapter  SearchSpace (over ConfigurationRegistry)
-   |     -> synthetic.pipeline (chunking, BM25, pseudo-dense, rerank, rule-based generator)
-   +-- [todo] black-box HTTP, LangChain, LlamaIndex adapters
+```mermaid
+flowchart TD
+    CLI["CLI<br/>(ragoptima)"]
+    API["FastAPI<br/>(ragoptima.api.app)"]
+    SVC["OptimizationService<br/>(ragoptima.service)"]
 
-EvaluatorRegistry: retrieval | answer | hallucination | citation | cost | latency
-ConfigurationRegistry + ConfigSnapshot (immutable, hashed, JSON/YAML)
-Dataset model: TestCase, DatasetVersion (content-hashed, immutable), PartitionedDataset
-Persistence: SQLAlchemy 2 models + Repository (SQLite local; PostgreSQL target)
+    CLI --> SVC
+    API --> SVC
+
+    SVC -->|baseline / trials| Runner["ExperimentRunner<br/>retries, cost cap"]
+    SVC -->|search| Engine["OptimizationEngine (interface)<br/>Random · Grid · TPE · NSGA-II"]
+    SVC -->|validation / holdout / report / export| Analytics["Analytics<br/>comparison · regressions · verdict · pareto"]
+
+    Runner --> Adapter["RAGAdapter<br/>(interface)"]
+    Engine --> OptStore[("Optuna storage<br/>(SQLite)")]
+    Engine --> Budget["BudgetTracker<br/>(hard stops)"]
+    Engine --> Objectives["ObjectiveSet<br/>normalization, constraints, 3 presets"]
+    Engine --> SearchSpace["SearchSpace<br/>(over ConfigurationRegistry)"]
+
+    Adapter --> Synthetic["SyntheticRAGAdapter"]
+    Adapter -.-> Future["[todo] black-box HTTP ·<br/>LangChain · LlamaIndex adapters"]
+    Synthetic --> Pipeline["synthetic.pipeline<br/>chunking · BM25 · pseudo-dense · rerank · rule-based generator"]
+
+    subgraph Supporting["Supporting modules"]
+        Evaluators["EvaluatorRegistry<br/>retrieval · answer · hallucination · citation · cost · latency"]
+        Registry["ConfigurationRegistry + ConfigSnapshot<br/>immutable, hashed, JSON/YAML"]
+        Dataset["Dataset model<br/>TestCase · DatasetVersion (content-hashed) · PartitionedDataset"]
+        Persistence[("Persistence<br/>SQLAlchemy 2 models + Repository<br/>SQLite local → PostgreSQL target")]
+    end
+
+    Runner --> Evaluators
+    SearchSpace --> Registry
+    SVC --> Dataset
+    SVC --> Persistence
+
+    classDef todo fill:#f5f5f5,stroke:#999,stroke-dasharray: 4 3,color:#777;
+    class Future todo;
 ```
 
 ### Package layout (`src/ragoptima/`)
@@ -95,6 +109,20 @@ Persistence: SQLAlchemy 2 models + Repository (SQLite local; PostgreSQL target)
    *validation*; the winner is the best feasible one there (train scores are optimistically
    biased by search). Holdout is then used only to report. Constraint-violating trials are
    never returned as "best" (but are fed to Optuna via `trial.set_constraint`).
+
+   ```mermaid
+   flowchart LR
+       Baseline["Baseline eval<br/>(train)"] --> Search["Search loop<br/>Random / Grid / TPE / NSGA-II<br/>(train only)"]
+       Search --> TopN["Top-N feasible trials"]
+       TopN --> Validation["Re-evaluate on<br/>validation"]
+       Validation --> Winner["Winner selected<br/>(best feasible on validation)"]
+       Winner --> Holdout["Holdout eval<br/>(exactly once:<br/>winner + baseline)"]
+       Holdout --> Verdict["Paired bootstrap comparison<br/>regression check<br/>honest verdict"]
+       Verdict --> Export["Approved YAML export<br/>(nothing applied)"]
+
+       classDef holdout fill:#fff4e5,stroke:#d9822b,color:#333;
+       class Holdout holdout;
+   ```
 6. **Budgets are hard.** `Budget` refuses construction without at least one of `max_trials`,
    `max_seconds`, `max_cost`. `BudgetTracker.should_stop` projects the next trial with the most
    expensive trial so far (so `max_cost` is not exceeded after the first trial), baseline spend
