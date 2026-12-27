@@ -17,21 +17,12 @@ from ragoptima.adapters.base import (
     UnsupportedParameterError,
     ValidationOutcome,
 )
+from ragoptima.config.catalog import SPEC_PARAMETERS_NOT_MODELLED
 from ragoptima.config.registry import ConfigurationRegistry, default_registry
 from ragoptima.synthetic.corpus import SyntheticWorld
 from ragoptima.synthetic.pipeline import SyntheticPipeline
 
-# Parameters from the product spec that this simulation does NOT model. Declared, never faked.
-UNSUPPORTED = [
-    "semantic_chunk_threshold", "parent_chunk_size", "child_chunk_size",
-    "metadata_extraction_enabled", "document_cleaning_enabled", "embedding_dimensions",
-    "normalization", "similarity_metric", "embedding_batch_size", "similarity_threshold",
-    "dense_weight", "query_expansion_enabled", "query_rewriting_enabled",
-    "metadata_filtering_enabled", "multi_query_enabled", "reranker_model", "reranker_top_n",
-    "reranker_threshold", "generation_model", "context_format", "citation_mode",
-    "context_window_budget", "parent_child_retrieval", "contextual_retrieval",
-    "query_decomposition", "hierarchical_retrieval", "multi_vector_retrieval",
-]
+UNSUPPORTED = list(SPEC_PARAMETERS_NOT_MODELLED)
 
 
 class SyntheticRAGAdapter(RAGAdapter):
