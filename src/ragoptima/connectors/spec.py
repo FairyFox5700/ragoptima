@@ -29,6 +29,7 @@ FORBIDDEN_HEADERS = frozenset({
     "proxy-authorization", "proxy-connection", "authorization", "cookie", "expect", "keep-alive",
     "accept-encoding",
 })
+SENSITIVE_HEADER_HINT = re.compile(r"(?i)(key|token|secret|passw|auth|credential|signature)")
 MAX_STATIC_HEADERS = 20
 MAX_TEMPLATE_BYTES = 65_536
 JSONScalar = str | int | float | bool | None
@@ -287,6 +288,9 @@ class BlackBoxConnectorSpec(_Strict):
         for k, val in v.items():
             if not _TOKEN.match(k) or k.lower() in FORBIDDEN_HEADERS:
                 raise ValueError(f"header {k!r} is not allowed (secrets belong in the auth block)")
+            if SENSITIVE_HEADER_HINT.search(k):
+                raise ValueError(f"header {k!r} looks like a credential; static headers are stored "
+                                 "and returned in clear text - use the auth block with a secret_ref")
             if len(val) > 1024 or any(ord(c) < 32 or ord(c) == 127 for c in val):
                 raise ValueError(f"header {k!r} has an invalid value")
         return v

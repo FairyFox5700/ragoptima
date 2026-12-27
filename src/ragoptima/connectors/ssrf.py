@@ -214,3 +214,32 @@ def resolve_target(url: str, policy: EgressPolicy, resolver: Resolver | None = N
         safe.append(addr)
     return ResolvedTarget(scheme=scheme, host=host, port=port, path_and_query=path,
                           addresses=list(dict.fromkeys(safe)))
+
+
+def precheck_target(url: str, policy: EgressPolicy) -> list[str]:
+    """Network-free screening used when a connector is *saved*: scheme, allow-lists, blocked names
+    and IP literals. Returns problems (empty = passes). Real DNS resolution happens at connect
+    time and on every request - a host name passing here can still be blocked there."""
+    try:
+        scheme, host, port, _ = parse_url(url)
+    except SSRFError as e:
+        return [str(e)]
+    if scheme == "http" and not policy.allow_insecure_http:
+        return ["plain http is not allowed by the egress policy; use https"]
+    if host in ALWAYS_BLOCKED_HOSTS:
+        return [f"host {host!r} is blocked (cloud metadata name)"]
+    if (host == "localhost" or host.endswith(".localhost")) and not policy.allow_private_networks:
+        return [f"host {host!r} is blocked (local name)"]
+    if policy.allowed_ports is not None and port not in policy.allowed_ports:
+        return [f"port {port} is not in the allowed port list"]
+    if policy.allowed_hosts and not _host_matches(host, policy.allowed_hosts):
+        return [f"host {host!r} is not in the egress allow-list"]
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return []
+    try:
+        resolve_target(url, policy, resolver=lambda h, p: [])  # literal: no DNS involved
+    except SSRFError as e:
+        return [str(e)]
+    return []

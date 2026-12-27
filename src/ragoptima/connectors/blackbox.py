@@ -114,17 +114,47 @@ class BlackBoxHTTPAdapter(RAGAdapter):
     def _scrub(self, text: str) -> str:
         return scrub(text, self._secret_values())
 
-    def connect(self) -> None:
+    def check_egress(self) -> None:
+        """Validate the target against the egress policy (DNS resolution included)."""
         self._http.check(self.spec.base_url + self.spec.request.path)
+
+    def resolve_credentials(self) -> None:
         if self.spec.auth.type != "none":
             assert self.spec.auth.secret_ref is not None
             try:
                 self._auth_secret = self._secrets.resolve(self.spec.auth.secret_ref)
             except SecretNotFoundError as e:
                 raise AdapterError(str(e)) from None
+
+    def discover(self) -> None:
         if self.spec.discovery is not None:
             self._discover()
+
+    def mark_connected(self) -> None:
         self._connected = True
+
+    def connect(self) -> None:
+        self.check_egress()
+        self.resolve_credentials()
+        self.discover()
+        self._connected = True
+
+    def masked_request_preview(self, query: str) -> dict[str, Any]:
+        """The request that *would* be sent for ``query`` (nothing is sent); credentials masked."""
+        body, qparams, headers = self.build_request(query)
+        static_q = dict(self.spec.request.query_params)
+        auth_h = {k: "***" for k in self._auth_headers()} or (
+            {self.spec.auth.header_name: "***"} if self.spec.auth.type == "api_key_header" else
+            {"Authorization": "***"} if self.spec.auth.type in ("bearer", "basic") else {})
+        auth_q = {self.spec.auth.query_param: "***"} if self.spec.auth.type == "api_key_query" else {}
+        return {
+            "method": self.spec.request.method,
+            "url": self.spec.url_for(self.spec.request.path),
+            "query": {**static_q, **qparams, **auth_q},
+            "headers": {**self.spec.headers, **auth_h, **headers,
+                        **({"Content-Type": "application/json"} if body is not None else {})},
+            "body": body,
+        }
 
     def _auth_headers(self) -> dict[str, str]:
         a, secret = self.spec.auth, self._auth_secret

@@ -1,23 +1,39 @@
 """FastAPI application.
 
-Scope of this milestone: a single registered application (the simulated legal RAG), synchronous
-optimization (the request returns when the study is finished; there is no Celery/Redis worker),
-optional API-key auth. Errors share one structured shape: ``{"error": {"code", "message"}}``.
+Scope: the simulated legal-RAG demo with synchronous optimization (no Celery/Redis worker), plus the
+catalog domains - applications/connectors, parameters and configurations, search spaces, datasets,
+evaluator metadata and baselines - served by routers under ``ragoptima.api.routers``. Optional
+API-key auth. Errors share one structured shape: ``{"error": {"code", "message", "details"?}}``.
 """
 
 import threading
+from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
 from typing import Annotated, Any, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+import httpx
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 
 from ragoptima import __version__
-from ragoptima.config.registry import default_registry
-from ragoptima.datasets.model import Dataset, quality_report
+from ragoptima.adapters.registry import ExtensionFactory
+from ragoptima.api.errors import (
+    ApiError,
+    error_response,
+    handle_api_error,
+    handle_domain_error,
+)
+
+__all__ = ["ApiError", "AppOverrides", "Settings", "create_app"]
+from ragoptima.api.routers import configurations, connectors, datasets, evaluation, search_spaces
+from ragoptima.catalog.container import build_catalog
+from ragoptima.catalog.errors import DomainError
+from ragoptima.connectors.secrets import SecretResolver
+from ragoptima.connectors.ssrf import EgressPolicy, Resolver
 from ragoptima.demo import build_spec, default_world, demo_search_space, make_service
 from ragoptima.optimization.engine import Algorithm
 from ragoptima.optimization.objectives import ObjectiveSet
@@ -32,6 +48,31 @@ class Settings(BaseModel):
     data_dir: str = "./data"
     world_seed: int = 7
     api_key: str | None = None
+    # Outbound (connector) egress policy - server-side only; connector definitions cannot loosen it.
+    egress_allow_private_networks: bool = False
+    egress_allow_insecure_http: bool = False
+    egress_allowed_hosts: list[str] = Field(default_factory=list)
+    egress_trusted_internal_hosts: list[str] = Field(default_factory=list)
+    egress_allowed_ports: list[int] | None = None
+    max_body_bytes: int = 12 * 1024 * 1024
+
+    def egress_policy(self) -> EgressPolicy:
+        return EgressPolicy(
+            allow_private_networks=self.egress_allow_private_networks,
+            allow_insecure_http=self.egress_allow_insecure_http,
+            allowed_hosts=self.egress_allowed_hosts,
+            trusted_internal_hosts=self.egress_trusted_internal_hosts,
+            allowed_ports=self.egress_allowed_ports)
+
+
+@dataclass
+class AppOverrides:
+    """Dependency injection points for tests and embedding (all optional)."""
+
+    resolver: Resolver | None = None
+    transport: httpx.BaseTransport | None = None
+    secrets: SecretResolver | None = None
+    extension_factories: dict[str, ExtensionFactory] = field(default_factory=dict)
 
 
 class StartRequest(BaseModel):
@@ -50,42 +91,53 @@ class StartRequest(BaseModel):
     top_n_for_validation: int = Field(default=3, ge=1, le=10)
 
 
-class ValidateRequest(BaseModel):
-    values: dict[str, Any]
-
-
 class ExportRequest(BaseModel):
     format: Literal["json", "yaml"] = "json"
     approved_by: str = ""
 
 
-class ApiError(Exception):
-    def __init__(self, status: int, code: str, message: str) -> None:
-        self.status, self.code, self.message = status, code, message
-
-
 def _err(status: int, code: str, message: str) -> JSONResponse:
-    return JSONResponse(status_code=status, content={"error": {"code": code, "message": message}})
+    return error_response(status, code, message)
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, overrides: AppOverrides | None = None) -> FastAPI:
     cfg = settings or Settings()
+    ov = overrides or AppOverrides()
     lock = threading.Lock()  # one optimization at a time: the adapter holds mutable state
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):  # type: ignore[no-untyped-def]
         world = default_world(cfg.world_seed)
         app.state.service = make_service(world, cfg.database_url, cfg.data_dir)
+        app.state.catalog = build_catalog(
+            app.state.service, policy=cfg.egress_policy(), secrets=ov.secrets,
+            resolver=ov.resolver, transport=ov.transport,
+            extension_factories=ov.extension_factories)
         yield
         app.state.service.repo.db.dispose()
 
     app = FastAPI(title="RAGOptima", version=__version__,
-                  description="Autonomous RAG optimization platform - backend milestone 1. "
+                  description="Autonomous RAG optimization platform - backend. "
                               "All demo results are SIMULATED.", lifespan=lifespan)
+    app.state.settings = cfg
+    app.add_exception_handler(ApiError, handle_api_error)  # type: ignore[arg-type]
+    app.add_exception_handler(DomainError, handle_domain_error)  # type: ignore[arg-type]
 
-    @app.exception_handler(ApiError)
-    async def _api_error(_: Request, exc: ApiError) -> JSONResponse:
-        return _err(exc.status, exc.code, exc.message)
+    @app.middleware("http")
+    async def _limit_body(request: Request,
+                          call_next: Callable[[Request], Awaitable[Response]]) -> Response:
+        declared = request.headers.get("content-length")
+        if declared and declared.isdigit() and int(declared) > cfg.max_body_bytes:
+            return error_response(413, "payload_too_large",
+                                  f"request body exceeds {cfg.max_body_bytes} bytes")
+        return await call_next(request)
+
+    @app.exception_handler(Exception)
+    async def _unhandled(_: Request, exc: Exception) -> JSONResponse:
+        import logging
+
+        logging.getLogger("ragoptima.api").exception("unhandled error", exc_info=exc)
+        return _err(500, "internal_error", "an internal error occurred")
 
     @app.exception_handler(RequestValidationError)
     async def _validation(_: Request, exc: RequestValidationError) -> JSONResponse:
@@ -94,7 +146,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.exception_handler(HTTPException)
     async def _http(_: Request, exc: HTTPException) -> JSONResponse:
-        code = {401: "unauthorized", 404: "not_found"}.get(exc.status_code, "http_error")
+        code = {401: "unauthorized", 403: "forbidden", 404: "not_found", 405: "method_not_allowed",
+                413: "payload_too_large"}.get(exc.status_code, "http_error")
         return _err(exc.status_code, code, str(exc.detail))
 
     def service(request: Request) -> OptimizationService:
@@ -132,30 +185,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def capabilities(svc: Svc) -> dict[str, Any]:
         return svc.adapter.get_capabilities().model_dump()
 
-    @app.get("/api/configurations/parameters", dependencies=Auth)
-    def parameters() -> list[dict[str, Any]]:
-        return [p.model_dump(mode="json") for p in default_registry().parameters]
-
-    @app.post("/api/configurations/validate", dependencies=Auth)
-    def validate_config(body: ValidateRequest, svc: Svc) -> dict[str, Any]:
-        res = svc.registry.validate(body.values)
-        return {"valid": res.valid, "errors": res.errors,
-                "requires_reindex": res.valid and svc.registry.requires_reindex(
-                    svc.registry.defaults(), body.values)}
-
-    # ----------------------------------------------------------------- datasets
-    @app.get("/api/datasets/demo/statistics", dependencies=Auth)
-    def dataset_statistics(svc: Svc) -> dict[str, Any]:
-        dv = svc.world.dataset
-        rep = quality_report(Dataset(name=dv.name, cases=list(dv.cases)),
-                             known_document_ids={d.doc_id for d in svc.world.documents})
-        return {
-            "name": dv.name, "version": dv.version, "content_hash": dv.content_hash,
-            "n_cases": len(dv.cases), "n_documents": len(svc.world.documents),
-            "partitions": {k: len(v) for k, v in dv.partitions.items()},
-            "category_distribution": rep.category_distribution, "quality": rep.model_dump(),
-            "simulated": True, "notice": svc.world.notice,
-        }
+    # parameters / configurations / datasets / search spaces / applications: see api/routers/*
 
     # ----------------------------------------------------------------- evaluations
     def _eval_json(e: dict[str, Any]) -> dict[str, Any]:
@@ -271,4 +301,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except ExportRefused as e:
             return _err(403, "export_refused", str(e))
 
+    for module in (connectors, configurations, search_spaces, datasets, evaluation):
+        app.include_router(module.router)
     return app
