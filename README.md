@@ -110,6 +110,15 @@ SQLite by default (`sqlite:///./data/ragoptima.db`; Optuna studies in `data/optu
 SQLAlchemy models use portable types so PostgreSQL is the intended production target, but that
 is **untested**.
 
+## Optional: LLM-judge evaluator (RAGAS)
+
+An opt-in `RagasEvaluator` (`pip install ragoptima[ragas]`) scores `ragas_faithfulness`,
+`ragas_answer_relevancy` and `ragas_context_precision` via [RAGAS](https://github.com/explodinggradients/ragas),
+using a local Ollama model by default (`ollama pull llama3.2` + `ollama pull nomic-embed-text`).
+It is **not** used by `ragoptima demo`/`ragoptima serve` and is not fully deterministic, so it's
+meant for scoring a handful of finalist configurations, not a full search loop. See
+ARCHITECTURE.md section 8 for details and caveats.
+
 ## Layout
 
 ```

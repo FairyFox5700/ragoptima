@@ -202,7 +202,25 @@ intended to run on PostgreSQL (`postgresql+psycopg://...`) with `JSON` -> `JSONB
 **Not verified:** no PostgreSQL driver is pinned, the schema is created with `create_all`, and
 there are **no Alembic migrations**. Treat PostgreSQL as a documented target, not a tested one.
 
-## 8. Not built (be aware)
+## 8. Optional LLM-judge evaluator (RAGAS)
+
+`ragoptima.evaluation.ragas_evaluator.RagasEvaluator` wraps [RAGAS](https://github.com/explodinggradients/ragas)
+to score `ragas_faithfulness`, `ragas_answer_relevancy` and `ragas_context_precision` (all
+labelled `llm_judge`, never confused with this package's deterministic `faithfulness` /
+`context_precision` metrics). It is **not** part of `default_evaluators()` and is **not** used by
+`ragoptima demo` or `ragoptima serve`:
+
+- It needs a real LLM - by default a local Ollama model (`ollama pull llama3.2` +
+  `ollama pull nomic-embed-text`), or any LangChain chat/embeddings model passed in explicitly -
+  which breaks milestone 1's no-paid-API, fully-deterministic guarantee.
+- LLM-judge scores are not perfectly reproducible run to run, unlike every other evaluator here.
+- Judge calls are comparatively slow/costly, so it is meant for a handful of finalist
+  configurations (validation/holdout), never inside a large search loop.
+
+Install with `pip install ragoptima[ragas]`. See `src/ragoptima/evaluation/ragas_evaluator.py`
+for usage; `tests/test_ragas_evaluator.py` covers everything that doesn't require a live LLM.
+
+## 9. Not built (be aware)
 
 - **Frontend** (Next.js dashboard, all 11 pages): not started.
 - **Celery / Redis / background workers**, pause/resume/cancel *API* endpoints, parallel
@@ -210,8 +228,9 @@ there are **no Alembic migrations**. Treat PostgreSQL as a documented target, no
   (`OptimizationService.cancel()` exists and is tested at service level only.)
 - **LangChain and LlamaIndex adapters, black-box HTTP adapter, OpenAI/Azure/HF providers,
   DSPy prompt optimization, live-LLM demo:** only the `RAGAdapter` extension point exists.
-- **Evaluators:** no LLM-as-judge, semantic-similarity, judge calibration, human review or
-  evaluator-disagreement reporting.
+- **Evaluators:** an opt-in LLM-as-judge evaluator exists (section 8, RAGAS-based) but is not
+  wired into the demo/API/search loop by default; no semantic-similarity metric, judge
+  calibration, human review or evaluator-disagreement reporting.
 - **Registry coverage:** 13 of the spec's ~40 parameters; the rest are listed as unsupported by
   the synthetic adapter. Search-space/dataset CRUD, CSV/JSON/JSONL import, dataset versioning
   APIs, and applications/search-space/configuration-version REST endpoints are not built.

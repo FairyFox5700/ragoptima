@@ -18,6 +18,11 @@ dependencies = [
   "uvicorn",
 ]
 
+[project.optional-dependencies]
+# Opt-in LLM-judge evaluator (see src/ragoptima/evaluation/ragas_evaluator.py). Not required for
+# the core demo/API/search loop, which stays fully deterministic and API-free.
+ragas = ["ragas", "langchain-ollama"]
+
 [project.scripts]
 ragoptima = "ragoptima.cli:main"
 
