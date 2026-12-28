@@ -140,6 +140,9 @@ class BaselineService:
         if not caps.simulated and req.application_id != DEMO_APPLICATION_ID:
             notes.append("the configuration is the application's declared baseline; RAGOptima "
                          "cannot verify what the application is actually running")
+        if res.aggregate.metrics.get("cost_per_query") is None:
+            notes.append("cost is undefined: the application does not report token usage"
+                         + ("; max_cost could not be enforced" if req.max_cost else ""))
         if res.metadata.get("latency_source") == "client_measured":
             notes.append("latency is client-measured (the application did not report its own)")
         notes.extend(caps.notes)

@@ -209,7 +209,7 @@ def resolve_target(url: str, policy: EgressPolicy, resolver: Resolver | None = N
             private_ok = reason in _PRIVATE_CLASS and (policy.allow_private_networks or trusted)
             if not private_ok:
                 raise SSRFError(
-                    f"host {host!r} resolves to a {reason.replace('_', ' ')} address ({addr}); "
+                    f"host {host!r} resolves to a {reason.replace('_', ' ')} address; "
                     "outbound requests to non-public addresses are blocked", "blocked_target")
         safe.append(addr)
     return ResolvedTarget(scheme=scheme, host=host, port=port, path_and_query=path,

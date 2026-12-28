@@ -177,11 +177,33 @@ def test_failing_application_gives_a_502_and_stores_nothing(backend, setup):
     backend.server.handler = ok_handler
 
 
-def test_unreachable_or_blocked_application_gives_a_502(strict_backend):
-    c = strict_backend.client
-    # the strict policy blocks loopback at save time, so register via a hostname resolving privately
-    r = c.post("/api/baselines", json={"application_id": "demo", "dataset_id": "demo", "max_cases": 3})
-    assert r.status_code == 201  # demo needs no egress
+def test_demo_baseline_needs_no_egress_even_under_the_strict_policy(strict_backend):
+    r = strict_backend.client.post("/api/baselines", json={"application_id": "demo", "dataset_id": "demo",
+                                                           "max_cases": 3})
+    assert r.status_code == 201 and r.json()["simulated"] is True
+
+
+def test_application_that_reports_no_usage_has_undefined_cost_not_zero(backend, setup):
+    app, ds = setup
+    c = backend.client
+    body = {"data": {"answer": "The notice period is 30 days.", "sources": [
+        {"doc": "contract-1", "chunk": "c", "content": "t", "sim": 0.9}]}}
+    backend.server.handler = lambda rec: Reply(body=body)
+    spec = spec_dict(backend.server.url)
+    spec["response"] = {k: v for k, v in spec["response"].items()
+                        if k not in ("input_tokens_path", "output_tokens_path", "latency_ms_path")}
+    a = c.post("/api/applications", json={"name": f"nousage-{uid()}", "type": "blackbox_http", "spec": spec}).json()
+    r = c.post("/api/baselines", json={"application_id": a["id"], "dataset_id": ds["id"], "max_cases": 4,
+                                        "max_cost": 1.0})
+    assert r.status_code == 201, r.text
+    b = r.json()
+    assert b["metrics"]["cost_per_query"] is None and b["metrics"]["total_cost"] is None
+    assert b["sample_sizes"]["cost_per_query"] == 0 and b["cost"] == 0.0
+    notes = " ".join(b["notes"])
+    assert "cost is undefined" in notes and "max_cost could not be enforced" in notes
+    assert "latency is client-measured" in notes
+    assert b["metrics"]["recall@k"] == 1.0
+    backend.server.handler = ok_handler
 
 
 def test_baseline_listing_filter_sort_pagination_and_latest(backend, setup):

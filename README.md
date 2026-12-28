@@ -1,14 +1,16 @@
 # RAGOptima
 
 Autonomous RAG optimization, evaluation and experimentation platform.
-**This repository holds milestone 1: the backend optimization tracer bullet.** It runs real
+**This repository holds milestone 1 (the backend optimization tracer bullet) plus phases 2-4:
+the connector framework, configuration / search-space APIs and dataset management.** It runs real
 experiments against a *simulated* legal-document RAG, optimizes its configuration with
 random / grid / Optuna TPE / NSGA-II search, and validates the winner once on an untouched
 holdout set. No paid API or network access is needed.
 
 > **All demo numbers are SIMULATED** (synthetic corpus, simulated retrieval/generation, latency
 > and cost). They are not production measurements. See [ARCHITECTURE.md](ARCHITECTURE.md) for
-> what is and is not built (no frontend, Celery/Redis, LangChain/LlamaIndex adapters, ...) and
+> what is and is not built (no frontend, Celery/Redis, optimization runs against registered
+> applications, ...) and
 > [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for the roadmap.
 
 ## Requirements
@@ -86,10 +88,53 @@ curl -X POST http://127.0.0.1:8000/api/optimization/$ID/export \
 capped at 200 trials. Multi-objective example (NSGA-II): send `"algorithm":"nsga2","mode":null`
 and an `"objectives"` object with at least two objectives.
 
+## Catalog API (phases 2-4)
+
+Beyond the demo, the API manages applications (connectors), parameters, configurations, search
+spaces, datasets, evaluator metadata and baselines. List endpoints share
+`?limit=&offset=&sort=&order=` plus per-resource filters, and every error is
+`{"error": {"code", "message", "details"?}}`. Interactive reference: `/docs`.
+
+```bash
+# register a black-box HTTP RAG application (declarative mapping, secrets as env:NAME references)
+curl -X POST localhost:8000/api/applications -H 'content-type: application/json' -d @contracts-rag.json
+curl -X POST localhost:8000/api/applications/$APP/test-connection -d '{"query":"What is the notice period?"}' \
+     -H 'content-type: application/json'
+curl localhost:8000/api/applications/$APP/capabilities?live=true      # supported / unsupported / re-index
+
+# parameters, validation, search spaces (JSON/YAML import/export)
+curl 'localhost:8000/api/configurations/parameters?category=retrieval&sort=id'
+curl -X POST localhost:8000/api/configurations/validate -H 'content-type: application/json' \
+     -d '{"values":{"chunk_size":600,"top_k":8},"application_id":"'$APP'"}'
+curl localhost:8000/api/search-spaces                                  # includes the seeded demo space
+curl 'localhost:8000/api/search-spaces/$ID/export?format=yaml&raw=true'
+
+# datasets: import (csv|json|jsonl), auto-partition, versions, quality, holdout-safe listing
+curl -X POST localhost:8000/api/datasets/import -H 'content-type: application/json' \
+     -d '{"name":"contracts-v1","format":"csv","content":"question,answer,category\n..."}'
+curl localhost:8000/api/datasets/$DS/quality
+curl 'localhost:8000/api/datasets/$DS/cases?partition=holdout'           # 403 unless reveal_holdout + reason
+
+# evaluator registry and baselines (train/validation only; holdout is refused)
+curl localhost:8000/api/evaluators
+curl -X POST localhost:8000/api/baselines -H 'content-type: application/json' \
+     -d '{"application_id":"'$APP'","dataset_id":"'$DS'","max_cases":50}'
+```
+
+Connector definition reference and security model: [docs/CONNECTORS.md](docs/CONNECTORS.md); dataset
+formats, partitioning and leakage rules: [docs/DATASETS.md](docs/DATASETS.md). Outbound requests are
+https-only and SSRF-guarded by default; to let a connector reach a private/local service the *operator*
+must opt in (`ragoptima serve --egress-allow-private --egress-allow-http`, or `Settings.egress_*`).
+Optional adapters: `pip install 'ragoptima[langchain]'` / `'ragoptima[llamaindex]'`.
+
 ## Tests
 
 ```bash
-python -m pytest                                   # full suite (~13 minutes with coverage; integration tests run real studies)
+python -m pytest                                   # full suite (integration tests run real studies; see ARCHITECTURE.md)
+python -m pytest tests/test_connector_*.py tests/test_blackbox_adapter.py   # connectors (real local HTTP server)
+python -m pytest tests/test_api_applications.py tests/test_api_configurations.py \
+       tests/test_api_search_spaces.py tests/test_api_datasets.py tests/test_api_evaluation.py   # catalog API
+ruff check . && mypy src
 python -m pytest tests/test_metrics.py tests/test_config.py   # fast unit slices
 python -m pytest --cov=ragoptima --cov-report=term-missing
 ```
@@ -122,15 +167,17 @@ ARCHITECTURE.md section 8 for details and caveats.
 ## Layout
 
 ```
-src/ragoptima/  adapters/ config/ datasets/ evaluation/ experiments/ optimization/
-                persistence/ analytics/ synthetic/ api/  service.py cli.py demo.py
+src/ragoptima/  adapters/ (+extensions/) connectors/ config/ datasets/ evaluation/ experiments/
+                optimization/ persistence/ analytics/ synthetic/ catalog/ api/ (+routers/)
+                service.py cli.py demo.py
 tests/          one file per TDD slice (see IMPLEMENTATION_PLAN.md)
 ```
 
 ## Known limitations
 
-Frontend, Celery/Redis workers, parallel trials, pause/resume/cancel endpoints,
-black-box/LangChain/LlamaIndex adapters, LLM-judge evaluators, parameter-importance and
-recommendation modules, RBAC/rate limiting/SSRF protection, Alembic migrations and
+Frontend, Celery/Redis workers, parallel trials, pause/resume/cancel endpoints, optimization
+studies against *registered* applications/datasets (connectors currently serve connection tests,
+previews, validation and baselines), LLM-judge evaluators in the API loop, parameter-importance and
+recommendation modules, RBAC/rate limiting, encrypted secret storage, Alembic migrations and
 OpenTelemetry are **not implemented**. In the simulation, "small chunks improve context
 precision" and "hybrid beats dense on recall" do not reproduce (documented in ARCHITECTURE.md).
