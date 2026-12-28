@@ -8,14 +8,10 @@ import os
 from alembic import context
 from sqlalchemy import create_engine, pool
 
-import ragoptima.persistence.platform_models  # noqa: F401
 from ragoptima.persistence.db import normalize_url
-from ragoptima.persistence.models import Base
+from ragoptima.persistence.metadata import target_metadata
 
 config = context.config
-target_metadata = Base.metadata
-
-
 def _url() -> str:
     url = config.get_main_option("sqlalchemy.url") or os.environ.get("RAGOPTIMA_DATABASE_URL")
     if not url:

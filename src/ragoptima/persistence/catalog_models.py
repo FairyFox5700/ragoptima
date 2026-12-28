@@ -135,10 +135,10 @@ class DatasetVersionLinkRow(Base):
 
 
 class AuditEventRow(Base):
-    """Append-only audit trail (holdout reveals, destructive operations)."""
+    """Append-only catalog audit trail (holdout reveals, destructive operations)."""
 
-    __tablename__ = "audit_events"
-    __table_args__ = (Index("ix_audit_events_subject", "subject_type", "subject_id"),)
+    __tablename__ = "catalog_audit_events"
+    __table_args__ = (Index("ix_catalog_audit_events_subject", "subject_type", "subject_id"),)
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     kind: Mapped[str] = mapped_column(String(64), index=True)
     subject_type: Mapped[str] = mapped_column(String(32))

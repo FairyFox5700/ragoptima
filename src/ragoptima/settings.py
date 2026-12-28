@@ -46,8 +46,8 @@ class PlatformSettings(BaseModel):
     key_hash_secret: SecretStr = SecretStr("dev-only-change-me")
     encryption_keys: SecretStr | None = None  # comma separated Fernet keys; first encrypts
     rate_limit_enabled: bool = True
-    rate_limit_per_minute: int = Field(default=600, ge=1)
-    rate_limit_burst: int = Field(default=60, ge=1)
+    rate_limit_per_minute: int = Field(default=100_000, ge=1)
+    rate_limit_burst: int = Field(default=10_000, ge=1)
     trust_proxy_headers: bool = False
 
     # --- retention / privacy (None = keep forever)

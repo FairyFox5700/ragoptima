@@ -12,7 +12,8 @@ from ragoptima.persistence.models import Base
 
 
 def import_all_models() -> MetaData:
-    from ragoptima.persistence import catalog_models  # noqa: F401
+    import ragoptima.persistence.catalog_models  # noqa: F401
+    import ragoptima.persistence.platform_models  # noqa: F401
 
     return Base.metadata
 

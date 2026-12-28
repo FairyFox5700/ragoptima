@@ -59,7 +59,7 @@ def test_revision_chain_is_linear_with_a_single_head():
     script = ScriptDirectory(str(migrate.MIGRATIONS_DIR))
     assert len(script.get_heads()) == 1
     revs = list(script.walk_revisions())
-    assert [r.revision for r in revs][::-1][:2] == ["0001", "0002"]
+    assert [r.revision for r in revs][::-1][:3] == ["0001", "0002", "0003"]
 
 
 def test_bare_postgres_urls_use_the_bundled_psycopg3_driver():

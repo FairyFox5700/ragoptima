@@ -14,9 +14,8 @@ from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from sqlalchemy import create_engine, pool
 
-import ragoptima.persistence.platform_models  # noqa: F401
 from ragoptima.persistence.db import normalize_url
-from ragoptima.persistence.models import Base
+from ragoptima.persistence.metadata import target_metadata
 
 MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 
@@ -66,7 +65,7 @@ def schema_drift(url: str) -> list[str]:
     try:
         with engine.connect() as conn:
             diff = compare_metadata(MigrationContext.configure(conn, opts={"compare_type": True}),
-                                    Base.metadata)
+                                    target_metadata)
     finally:
         engine.dispose()
     return [repr(d) for d in diff]

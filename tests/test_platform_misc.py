@@ -140,7 +140,7 @@ def test_cli_db_upgrade_current_and_check(cli_env, capsys):
     assert main(["db", "upgrade"]) == 0
     assert main(["db", "current"]) == 0
     out = capsys.readouterr().out
-    assert "current=0002 head=0002" in out
+    assert "current=0003 head=0003" in out
     assert main(["db", "check"]) == 0
     assert main(["db", "downgrade", "0001"]) == 0
     assert main(["db", "check"]) == 1
