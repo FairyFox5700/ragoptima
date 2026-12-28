@@ -1,0 +1,60 @@
+{
+ "total": 18,
+ "limit": 3,
+ "offset": 0,
+ "sort": "id",
+ "order": "asc",
+ "items": [
+  {
+   "id": "c_1f69dd0395d8",
+   "question": "What is clause 10 about?",
+   "expected_answer": "Clause 10 covers topic 10",
+   "expected_document_ids": [],
+   "reference_contexts": [],
+   "expected_citations": [],
+   "metadata": {
+    "category": "liability"
+   },
+   "tags": [
+    "legal",
+    "fx"
+   ],
+   "partition": "validation"
+  },
+  {
+   "id": "c_23cb578b9ac3",
+   "question": "What is clause 21 about?",
+   "expected_answer": "Clause 21 covers topic 21",
+   "expected_document_ids": [],
+   "reference_contexts": [],
+   "expected_citations": [],
+   "metadata": {
+    "category": "termination"
+   },
+   "tags": [
+    "legal",
+    "fx"
+   ],
+   "partition": "train"
+  },
+  {
+   "id": "c_2b23430970d7",
+   "question": "What is clause 18 about?",
+   "expected_answer": "Clause 18 covers topic 18",
+   "expected_document_ids": [],
+   "reference_contexts": [],
+   "expected_citations": [],
+   "metadata": {
+    "category": "termination"
+   },
+   "tags": [
+    "legal",
+    "fx"
+   ],
+   "partition": "validation"
+  }
+ ],
+ "version": 1,
+ "holdout_hidden": true,
+ "n_holdout_cases_hidden": 6
+}

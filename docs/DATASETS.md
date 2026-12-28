@@ -69,5 +69,5 @@ grouping to mean anything.
 
 Datasets are global to a deployment (not tenant-scoped); see [SECURITY.md](SECURITY.md) section 4. Related:
 [API.md](API.md), [EVALUATION_GUIDE.md](EVALUATION_GUIDE.md), [CONNECTORS.md](CONNECTORS.md),
-[FRONTEND.md](FRONTEND.md) (the Dataset Studio screen is not wired to these endpoints yet). An
+[FRONTEND.md](FRONTEND.md) (the Dataset Studio screen imports, browses and deletes datasets through these endpoints). An
 imported dataset cannot yet be selected as the target of an optimization study.

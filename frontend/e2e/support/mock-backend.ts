@@ -1,15 +1,11 @@
 import type { Page, Route } from "@playwright/test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { createCatalogMock, type CatalogOptions } from "./catalog-routes";
+import { load, NSGA_ID, STUDY_ID } from "./fixtures-load";
 
+export { load, NSGA_ID, STUDY_ID };
 export const MOCK_API = "http://mock-backend.test:8000";
-const dir = join(__dirname, "..", "fixtures");
-export const load = <T = Record<string, unknown>>(name: string): T => JSON.parse(readFileSync(join(dir, `${name}.json`), "utf8")) as T;
 
-export const STUDY_ID: string = load<{ id: string }>("study").id;
-export const NSGA_ID: string = load<{ id: string }>("study-nsga2").id;
-
-export interface MockOptions {
+export interface MockOptions extends CatalogOptions {
   /** every request fails at the network layer */
   down?: boolean;
   /** respond 401 until a request carries this X-API-Key */
@@ -25,10 +21,13 @@ export interface MockHandle {
   /** resolve the held POST /api/optimization/start (live-run scenario) */
   releaseStart(): void;
   count(method: string, pathRe: RegExp): number;
+  /** the stateful catalog/platform mock (applications, configurations, datasets, jobs …) */
+  catalog?: ReturnType<typeof createCatalogMock>["state"];
 }
 
-const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
-const err = (route: Route, status: number, code: string, message: string) => json(route, { error: { code, message } }, status);
+const json = (route: Route, body: unknown, status = 200, headers: Record<string, string> = {}) =>
+  status === 204 ? route.fulfill({ status, headers }) : route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body), headers });
+const err = (route: Route, status: number, code: string, message: string, headers: Record<string, string> = {}) => json(route, { error: { code, message } }, status, headers);
 
 /**
  * Network-level mock of the backend (isolated frontend tests only). Payloads are the recorded real
@@ -50,6 +49,8 @@ export async function installMockBackend(page: Page, opts: MockOptions = {}): Pr
   const LIVE_ID = "live-study-0001";
   const baseEval = load<any>("baseline-run");
   const evalList = load<any>("evaluations");
+  const catalog = createCatalogMock(opts);
+  handle.catalog = catalog.state;
 
   await page.route(`${MOCK_API}/**`, async (route) => {
     const req = route.request();
@@ -70,6 +71,18 @@ export async function installMockBackend(page: Page, opts: MockOptions = {}): Pr
     if (opts.requireKey && path !== "/health" && req.headers()["x-api-key"] !== opts.requireKey) return err(route, 401, "unauthorized", "missing or invalid X-API-Key");
 
     const m = (re: RegExp) => path.match(re);
+    if (
+      await catalog.handle({
+        method: req.method(),
+        path,
+        url,
+        body,
+        headers: req.headers(),
+        json: async (b, s, h) => void (await json(route, b, s, h)),
+        err: async (s, c, msg, h) => void (await err(route, s, c, msg, h)),
+      })
+    )
+      return;
     if (path === "/health") return json(route, load("health"));
     if (path === "/api/application/capabilities") return json(route, load("capabilities"));
     if (path === "/api/configurations/parameters") return json(route, load("parameters"));
@@ -79,6 +92,7 @@ export async function installMockBackend(page: Page, opts: MockOptions = {}): Pr
     }
     if (path === "/api/datasets/demo/statistics") return json(route, load("dataset-stats"));
     if (path === "/api/evaluations/baseline" && req.method() === "POST") return json(route, baseEval);
+    if (path === "/api/evaluations" && url.searchParams.get("study_id") === STUDY_ID) return json(route, load("evaluations-study"));
     if (path === "/api/evaluations") {
       const items = state.started ? [...evalList.items, { ...baseEval, id: "live-base", kind: "baseline", study_id: LIVE_ID }] : evalList.items;
       const kind = url.searchParams.get("kind");

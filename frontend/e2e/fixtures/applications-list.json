@@ -1,0 +1,229 @@
+{
+ "total": 2,
+ "limit": 50,
+ "offset": 0,
+ "sort": "name",
+ "order": "asc",
+ "items": [
+  {
+   "id": "005ba6fa-6d9a-4a93-babf-6d2bd26bdfe9",
+   "name": "contracts-rag",
+   "type": "blackbox_http",
+   "description": "fixture app",
+   "spec": {
+    "kind": "blackbox_http",
+    "base_url": "http://127.0.0.1:43899/api",
+    "description": "",
+    "simulated": false,
+    "request": {
+     "method": "POST",
+     "path": "/v1/query",
+     "question_path": "input.question",
+     "body_template": {
+      "options": {
+       "stream": false
+      }
+     },
+     "query_params": {}
+    },
+    "response": {
+     "answer_path": "data.answer",
+     "documents_path": "data.sources",
+     "document": {
+      "id_path": "doc",
+      "chunk_id_path": "chunk",
+      "text_path": "content",
+      "score_path": "sim"
+     },
+     "citations_path": "data.citations",
+     "abstained_path": "data.abstained",
+     "latency_ms_path": "meta.latency_ms",
+     "input_tokens_path": "meta.usage.in",
+     "output_tokens_path": "meta.usage.out",
+     "metadata_paths": {
+      "model": "meta.model"
+     }
+    },
+    "auth": {
+     "type": "bearer",
+     "secret_ref": "env:TEST_RAG_KEY",
+     "username": null,
+     "header_name": "X-API-Key",
+     "query_param": "api_key"
+    },
+    "headers": {
+     "X-Tenant": "acme"
+    },
+    "timeouts": {
+     "connect_seconds": 2.0,
+     "read_seconds": 2.0,
+     "total_seconds": 5.0
+    },
+    "retries": {
+     "max_retries": 2,
+     "backoff_seconds": 0.01,
+     "backoff_multiplier": 2.0,
+     "max_backoff_seconds": 10.0,
+     "retry_on_status": [
+      429,
+      502,
+      503,
+      504
+     ],
+     "retry_on_timeout": true,
+     "respect_retry_after": true
+    },
+    "limits": {
+     "max_request_bytes": 1048576,
+     "max_response_bytes": 5242880,
+     "max_documents": 100
+    },
+    "parameters": {
+     "top_k": {
+      "target": "body",
+      "path": "options.k",
+      "value_map": {},
+      "mode": "per_request"
+     },
+     "retrieval_strategy": {
+      "target": "body",
+      "path": "options.mode",
+      "value_map": {
+       "dense": "vector",
+       "sparse": "keyword",
+       "hybrid": "mix",
+       "multi_query": "mq"
+      },
+      "mode": "per_request"
+     },
+     "bm25_weight": {
+      "target": "query",
+      "path": "alpha",
+      "value_map": {},
+      "mode": "per_request"
+     },
+     "chunk_size": {
+      "target": "header",
+      "path": "X-Chunk-Size",
+      "value_map": {},
+      "mode": "reindex"
+     },
+     "embedding_model": {
+      "target": "body",
+      "path": "embedding",
+      "value_map": {},
+      "mode": "infrastructure"
+     }
+    },
+    "custom_parameters": [],
+    "baseline_configuration": {},
+    "health": {
+     "path": "/health",
+     "method": "GET",
+     "expected_status": [
+      200
+     ]
+    },
+    "discovery": null
+   },
+   "spec_hash": "e0412558927c889fe2d2a3066889b000a5caf68362be5cb239a98c5268f4b9be",
+   "version": 1,
+   "builtin": false,
+   "last_test": {
+    "application_id": "005ba6fa-6d9a-4a93-babf-6d2bd26bdfe9",
+    "ok": true,
+    "steps": [
+     {
+      "step": "definition",
+      "ok": true,
+      "detail": "definition is valid",
+      "duration_ms": 1.2
+     },
+     {
+      "step": "egress_policy",
+      "ok": true,
+      "detail": "target passes the SSRF egress policy",
+      "duration_ms": 0.1
+     },
+     {
+      "step": "credentials",
+      "ok": true,
+      "detail": "credentials resolved",
+      "duration_ms": 0.0
+     },
+     {
+      "step": "capability_discovery",
+      "ok": true,
+      "detail": "not configured (declared capabilities only)",
+      "duration_ms": 0.0
+     },
+     {
+      "step": "health",
+      "ok": true,
+      "detail": "HTTP 200 in 68 ms",
+      "duration_ms": 67.8
+     },
+     {
+      "step": "sample_query",
+      "ok": true,
+      "detail": "answer received (2 documents)",
+      "duration_ms": 41.8
+     }
+    ],
+    "duration_ms": 111.5,
+    "sample": {
+     "answer_preview": "The notice period is 30 days.",
+     "n_documents": 2,
+     "n_citations": 1,
+     "abstained": false,
+     "latency_ms": 123.5,
+     "latency_source": "application_reported",
+     "token_usage_reported": true,
+     "warnings": [],
+     "simulated": false
+    }
+   },
+   "last_test_at": "2026-12-28T01:42:29.746611",
+   "created_at": "2026-12-28T01:42:29.603430",
+   "updated_at": "2026-12-28T01:42:29.747600"
+  },
+  {
+   "id": "demo",
+   "name": "synthetic-legal-demo",
+   "type": "synthetic",
+   "description": "Deterministic simulated legal RAG used by the demo (SIMULATED).",
+   "spec": {},
+   "spec_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "version": 1,
+   "builtin": true,
+   "last_test": {
+    "application_id": "demo",
+    "ok": true,
+    "steps": [
+     {
+      "step": "definition",
+      "ok": true,
+      "detail": "definition is valid",
+      "duration_ms": 1.6
+     },
+     {
+      "step": "connect",
+      "ok": true,
+      "detail": "connected",
+      "duration_ms": 0.0
+     },
+     {
+      "step": "health",
+      "ok": true,
+      "detail": "synthetic pipeline ready",
+      "duration_ms": 0.0
+     }
+    ],
+    "duration_ms": 1.7
+   },
+   "last_test_at": "2026-12-28T01:42:29.775502",
+   "created_at": "2026-12-28T01:42:29.275076",
+   "updated_at": "2026-12-28T01:42:29.775715"
+  }
+ ]
+}

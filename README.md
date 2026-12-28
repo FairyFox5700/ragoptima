@@ -21,8 +21,9 @@ analytics, platform and frontend work is merged on `main` (remaining work is lis
   connection settings, a tamper-evident audit trail, PII-redaction and retention seams,
   OpenTelemetry, health/readiness probes, Docker Compose and CI.
 - **Frontend** - a Next.js app with all 11 screens ([docs/FRONTEND.md](docs/FRONTEND.md)). It
-  is wired to the original milestone-1 endpoints; several screens still mark the newer
-  catalog/analytics/job endpoints as "Not yet supported" (see *Known limitations*).
+  is wired to the milestone-1 endpoints and to the catalog, analytics and background-job
+  endpoints; only controls without a backend endpoint (recurring schedules, PDF) stay "Not yet
+  supported" (see *Known limitations*).
 
 No paid API or network access is needed for the demo.
 
@@ -183,7 +184,7 @@ python scripts/local_stack.py       # PostgreSQL + Redis + API + worker + beat l
 ragoptima serve --port 8000 &                     # backend
 cd frontend && npm ci && cp .env.example .env.local
 npm run dev                                       # http://localhost:3000  (browser -> /backend -> :8000)
-npm run verify                                    # lint + typecheck + 117 unit tests + production build
+npm run verify                                    # lint + typecheck + 201 unit tests + production build
 ```
 
 Eleven screens: Overview, Applications, Configuration Studio, Dataset Studio, Experiment
@@ -270,11 +271,12 @@ docs/           guides (see Documentation above)     .github/  CI + security wor
 - **Catalog records are global, not tenant-scoped.** Studies, evaluations, jobs, analyses and
   comparisons are tenant-isolated; applications, datasets, configurations, search spaces and
   baselines are shared by every tenant of one deployment. Any role with `run` can mutate them.
-- **Frontend gaps.** The screens call only the milestone-1 endpoints plus health. Registering
-  applications, dataset import/browse, saving configuration versions, background jobs,
-  pause/resume/cancel, the analytics/recommendation endpoints and PDF reports show as "Not yet
-  supported". No CORS middleware in the backend (use the `/backend` proxy), no "list studies"
-  endpoint, no progress streaming, light theme only, no frontend Docker image.
+- **Frontend gaps.** All screens are wired to the catalog, analytics and job endpoints; recurring
+  schedules and PDF reports show as "Not yet supported" (no endpoint). `GET /api/studies` is a
+  client contract awaiting the backend (the UI falls back to browser-remembered ids). No CORS
+  middleware in the backend (use the `/backend` proxy), no progress streaming for synchronous
+  studies, light theme only, no frontend Docker image. The live e2e was not re-run against the
+  merged backend.
 - **Docker artefacts were never built or run** (no Docker daemon was available); the same topology
   was run as local processes. OTLP export was only tested against in-memory exporters.
 - SSO/OIDC, MFA, database row-level security, a default-on LLM judge, and write-time PII redaction

@@ -14,7 +14,14 @@ export const Metrics = z.record(z.string(), z.number().nullable());
 export type Metrics = z.infer<typeof Metrics>;
 
 // ----------------------------------------------------------------------------- errors
-export const ErrorEnvelope = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
+export const ErrorEnvelope = z.object({
+  error: z.object({
+    code: z.string(),
+    message: z.string(),
+    /** e.g. `{errors: [...]}` for connector specs and dataset row problems */
+    details: z.record(z.string(), z.unknown()).nullish(),
+  }),
+});
 
 // ----------------------------------------------------------------------------- health / application
 export const Health = z.object({
@@ -38,6 +45,12 @@ export const Capabilities = z.object({
   generation_providers: z.array(z.string()),
 });
 export type Capabilities = z.infer<typeof Capabilities>;
+/** Per-application capabilities add the reason each unsupported parameter is unsupported, and notes. */
+export const CapabilitySet = Capabilities.extend({
+  unsupported_reasons: z.record(z.string(), z.string()).optional(),
+  notes: z.array(z.string()).optional(),
+});
+export type CapabilitySet = z.infer<typeof CapabilitySet>;
 
 // ----------------------------------------------------------------------------- configuration
 export const Parameter = z.object({
@@ -54,6 +67,8 @@ export const Parameter = z.object({
   depends_on: z.record(z.string(), z.array(ParamValue)),
   requires_reindex: z.boolean(),
   description: z.string(),
+  /** present since the catalog API: `builtin` or `custom` */
+  source: z.string().optional(),
 });
 export type Parameter = z.infer<typeof Parameter>;
 /**
@@ -70,6 +85,12 @@ export const ValidateResponse = z.object({
   valid: z.boolean(),
   errors: z.array(z.string()),
   requires_reindex: z.boolean(),
+  // catalog API additions (absent in milestone-1 payloads)
+  warnings: z.array(z.string()).optional(),
+  inactive_parameters: z.array(z.string()).optional(),
+  unsupported_parameters: z.array(z.string()).optional(),
+  infrastructure_parameters: z.array(z.string()).optional(),
+  reindex_parameters: z.array(z.string()).optional(),
 });
 export type ValidateResponse = z.infer<typeof ValidateResponse>;
 
@@ -81,20 +102,29 @@ export const QualityIssue = z.object({
   message: z.string(),
 });
 export const DatasetStats = z.object({
+  dataset_id: z.string().optional(),
   name: z.string(),
   version: z.number(),
   content_hash: z.string(),
   n_cases: z.number(),
-  n_documents: z.number(),
+  /** demo statistics (milestone 1 and the catalog `demo` dataset) */
+  n_documents: z.number().optional(),
+  n_referenced_documents: z.number().optional(),
   partitions: z.record(z.string(), z.number()),
+  unassigned: z.number().optional(),
   category_distribution: z.record(z.string(), z.number()),
+  tag_counts: z.record(z.string(), z.number()).optional(),
+  label_coverage: z.record(z.string(), z.number().nullable()).optional(),
+  question_length: z.object({ min_words: z.number(), mean_words: z.number(), max_words: z.number() }).optional(),
   quality: z.object({
     n_cases: z.number(),
     category_distribution: z.record(z.string(), z.number()),
     issues: z.array(QualityIssue),
+    n_errors: z.number().optional(),
+    n_warnings: z.number().optional(),
   }),
   simulated: z.boolean(),
-  notice: z.string(),
+  notice: z.string().optional(),
 });
 export type DatasetStats = z.infer<typeof DatasetStats>;
 
@@ -158,23 +188,27 @@ export const SearchSpace = z.object({
 export type SearchSpace = z.infer<typeof SearchSpace>;
 
 export const MAX_API_TRIALS = 200;
+/** `POST /api/jobs/optimization` (background) accepts up to 5000 trials and a week of wall-clock. */
+export const MAX_JOB_TRIALS = 5000;
+export const MAX_SYNC_SECONDS = 3600;
+export const MAX_JOB_SECONDS = 604_800;
 
-/** Request body of POST /api/optimization/start (StartRequest, `extra="forbid"`). */
-export const StartRequest = z
-  .object({
-    name: z.string().trim().min(1, "Name is required").max(120),
-    algorithm: Algorithm,
-    mode: z.enum(MODES).nullable(),
-    objectives: ObjectiveSet.nullable(),
-    search_space: z.union([z.literal("demo"), SearchSpace]),
-    max_trials: z.number().int().min(1).max(MAX_API_TRIALS).nullable(),
-    max_seconds: z.number().positive().max(3600).nullable(),
-    max_cost: z.number().positive().nullable(),
-    patience: z.number().int().min(1).nullable(),
-    seed: z.number().int(),
-    top_n_for_validation: z.number().int().min(1).max(10),
-  })
-  .superRefine((v, ctx) => {
+function requestSchema(maxTrials: number, maxSeconds: number) {
+  return z
+    .object({
+      name: z.string().trim().min(1, "Name is required").max(120),
+      algorithm: Algorithm,
+      mode: z.enum(MODES).nullable(),
+      objectives: ObjectiveSet.nullable(),
+      search_space: z.union([z.literal("demo"), SearchSpace]),
+      max_trials: z.number().int().min(1).max(maxTrials).nullable(),
+      max_seconds: z.number().positive().max(maxSeconds).nullable(),
+      max_cost: z.number().positive().nullable(),
+      patience: z.number().int().min(1).nullable(),
+      seed: z.number().int(),
+      top_n_for_validation: z.number().int().min(1).max(10),
+    })
+    .superRefine((v, ctx) => {
     if (v.max_trials === null && v.max_seconds === null && v.max_cost === null) {
       ctx.addIssue({ code: "custom", path: ["max_trials"], message: "Set at least one hard budget: trials, seconds or cost." });
     }
@@ -187,8 +221,15 @@ export const StartRequest = z
     if (v.algorithm === "nsga2" && v.mode === null && (v.objectives?.objectives.length ?? 0) < 2) {
       ctx.addIssue({ code: "custom", path: ["objectives"], message: "NSGA-II needs at least two objectives." });
     }
-  });
+    });
+}
+
+/** Request body of POST /api/optimization/start (StartRequest, `extra="forbid"`, ≤ 200 trials, synchronous). */
+export const StartRequest = requestSchema(MAX_API_TRIALS, MAX_SYNC_SECONDS);
 export type StartRequest = z.infer<typeof StartRequest>;
+/** Request body of POST /api/jobs/optimization (JobRequest, `extra="forbid"`, ≤ 5000 trials, background). */
+export const JobRequest = requestSchema(MAX_JOB_TRIALS, MAX_JOB_SECONDS);
+export type JobRequest = z.infer<typeof JobRequest>;
 
 export const OptimizationResult = z.object({
   study_id: z.string(),

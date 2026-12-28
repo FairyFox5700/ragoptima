@@ -1,0 +1,25 @@
+{
+ "id": "ad992472-5282-4069-a54f-577a149844f6",
+ "tenant_id": "acme",
+ "kind": "optimization",
+ "status": "queued",
+ "display_status": "queued",
+ "control": "none",
+ "study_id": null,
+ "attempt": 0,
+ "max_attempts": 3,
+ "progress": {},
+ "result": null,
+ "error": null,
+ "idempotency_key": "fx-job-1",
+ "submitted_by": "key:ed8e0e4e-363d-4402-9f0a-df153d6daedf",
+ "created_at": "2026-12-28T01:43:21.868055+00:00",
+ "updated_at": "2026-12-28T01:43:21.868055+00:00",
+ "started_at": null,
+ "finished_at": null,
+ "heartbeat_at": null,
+ "links": {
+  "self": "/api/jobs/ad992472-5282-4069-a54f-577a149844f6"
+ },
+ "created": true
+}

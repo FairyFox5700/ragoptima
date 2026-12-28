@@ -166,4 +166,4 @@ is spent; `POST /api/configurations/validate` exposes the same check.
 
 - Catalog endpoints for custom parameters, constraints, configuration versions, diff and import/export: [API.md](API.md). Registry export/import: `GET /api/configurations/registry/export`.
 - Connector parameter mapping (`per_request` / `reindex` / `infrastructure`): [CONNECTORS.md](CONNECTORS.md).
-- Frontend Configuration Studio (validation only; saving versions is not wired yet): [FRONTEND.md](FRONTEND.md).
+- Frontend Configuration Studio (validate, save versions, history, diff, custom parameters): [FRONTEND.md](FRONTEND.md).

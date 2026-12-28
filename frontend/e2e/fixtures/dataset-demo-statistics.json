@@ -1,0 +1,104 @@
+{
+ "dataset_id": "demo",
+ "name": "synthetic-legal-v1",
+ "simulated": true,
+ "version": 1,
+ "content_hash": "469bf4328458b39def7c91fffb970e1d7433b3d33c150d5d6d6c42fd79a92af0",
+ "n_cases": 145,
+ "partitions": {
+  "train": 87,
+  "validation": 21,
+  "holdout": 37
+ },
+ "unassigned": 0,
+ "category_distribution": {
+  "clause_lookup": 70,
+  "synthesis": 40,
+  "multi_document": 20,
+  "unanswerable": 15
+ },
+ "category_by_partition": {
+  "holdout": {
+   "clause_lookup": 18,
+   "synthesis": 10,
+   "multi_document": 5,
+   "unanswerable": 4
+  },
+  "train": {
+   "clause_lookup": 42,
+   "synthesis": 24,
+   "multi_document": 12,
+   "unanswerable": 9
+  },
+  "validation": {
+   "clause_lookup": 10,
+   "synthesis": 6,
+   "multi_document": 3,
+   "unanswerable": 2
+  }
+ },
+ "tag_counts": {
+  "warranty": 23,
+  "indemnification": 18,
+  "governing_law": 17,
+  "payment": 16,
+  "assignment": 16,
+  "confidentiality": 13,
+  "liability": 13,
+  "intellectual_property": 12,
+  "termination": 11,
+  "force_majeure": 11,
+  "arbitration_seat": 5,
+  "data_localisation": 4,
+  "tax_withholding": 3,
+  "non_compete": 2,
+  "export_licensing": 1
+ },
+ "label_coverage": {
+  "expected_answer": 0.8966,
+  "expected_document_ids": 0.8966,
+  "reference_contexts": 0.8966,
+  "expected_citations": 0.8966,
+  "answerable_flag": 1.0,
+  "unanswerable_share": 0.1034
+ },
+ "question_length": {
+  "min_words": 5,
+  "mean_words": 9.39,
+  "max_words": 12
+ },
+ "n_referenced_documents": 30,
+ "quality": {
+  "n_cases": 145,
+  "category_distribution": {
+   "clause_lookup": 70,
+   "synthesis": 40,
+   "multi_document": 20,
+   "unanswerable": 15
+  },
+  "issues": [
+   {
+    "kind": "missing_ground_truth",
+    "severity": "warning",
+    "case_ids": [
+     "case_130",
+     "case_132",
+     "case_134",
+     "case_135",
+     "case_136",
+     "case_137",
+     "case_140",
+     "case_141",
+     "case_142",
+     "case_143",
+     "case_144"
+    ],
+    "message": "cases without expected answer or document ids [4 holdout case id(s) hidden]"
+   }
+  ],
+  "n_errors": 0,
+  "n_warnings": 1
+ },
+ "n_documents": 30,
+ "notice": "SIMULATED: synthetic documents, simulated retrieval/generation, simulated latency and cost. Not production measurements."
+}

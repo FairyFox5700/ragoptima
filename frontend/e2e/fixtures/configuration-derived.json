@@ -1,0 +1,34 @@
+{
+ "config_id": "07ddcfee-62ce-411b-a899-c4ba57e2cdfb",
+ "version": 2,
+ "hash": "13ae88392263d247e5e403ac159c26650394a9a87cc2d9bf489f9197339da5c5",
+ "parent_id": "4a6a14f4-7994-456d-8de3-bf533852a67b",
+ "description": "",
+ "values": {
+  "chunk_size": 800,
+  "chunk_overlap": 100,
+  "chunking_strategy": "fixed",
+  "embedding_model": "sim-embed-small",
+  "retrieval_strategy": "dense",
+  "top_k": 9,
+  "bm25_weight": 0.5,
+  "reranker_enabled": false,
+  "reranker_candidate_pool": 20,
+  "temperature": 0.2,
+  "max_output_tokens": 256,
+  "system_prompt_version": "v1",
+  "abstention_threshold": 0.0
+ },
+ "created_at": "2026-12-28T01:42:29.986359+00:00",
+ "name": "baseline-v2",
+ "application_id": null,
+ "tags": [
+  "fx"
+ ],
+ "warnings": [
+  "bm25_weight is inactive unless retrieval_strategy=hybrid; it was reset to its default 0.5",
+  "reranker_candidate_pool is inactive unless reranker_enabled=True; it was reset to its default 20",
+  "changing chunk_size requires re-indexing the knowledge base"
+ ],
+ "requires_reindex_vs_parent": false
+}

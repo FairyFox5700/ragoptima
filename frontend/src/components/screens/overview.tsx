@@ -1,16 +1,19 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { Play } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { EmptyState, ErrorState, InlineLink, PageHeader, QueryBoundary, Stat, Callout } from "@/components/state";
+import { EmptyState, ErrorState, InlineLink, LoadingState, PageHeader, QueryBoundary, Stat, Callout } from "@/components/state";
 import { MetricsTable, HEADLINE_METRICS } from "@/components/analysis/shared";
 import { useApi } from "@/lib/api/context";
 import { useDatasetStats, useHealth, useRunBaseline, useStudy } from "@/lib/api/hooks";
+import { useStudies } from "@/lib/api/hooks-platform";
+import { isMissingEndpoint } from "@/lib/api/errors";
 import { useRun } from "@/lib/api/run-context";
 import { DEMO_REQUEST } from "@/lib/demo";
 import { fmtDate, fmtNumber, shortId } from "@/lib/format";
@@ -61,6 +64,53 @@ function StudyRow({ s }: { s: RememberedStudy }) {
   );
 }
 
+const STUDIES_PAGE = 6;
+
+function ServerStudies({ offset, setOffset }: { offset: number; setOffset: (n: number) => void }) {
+  const q = useStudies({ limit: STUDIES_PAGE, offset });
+  if (q.isPending) return <LoadingState label="Loading studies" rows={3} />;
+  if (q.isError) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
+  const { items, total } = q.data;
+  if (items.length === 0 && offset === 0) return <EmptyState title="No studies yet" description={<>Start one from the <InlineLink href="/experiments/new">Experiment Builder</InlineLink>.</>} />;
+  return (
+    <>
+      <ul className="flex flex-col gap-2" aria-label="Studies">
+        {items.map((s) => (
+          <li key={s.id} className="flex flex-col gap-2 rounded-lg border bg-card p-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <p className="font-semibold">{s.name}</p>
+              <p className="font-mono text-xs text-muted-foreground">{shortId(s.id, 13)}…</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant={s.status === "completed" ? "success" : "primary"}>{s.status}</Badge>
+              <span className="text-xs text-muted-foreground tabular">
+                {s.algorithm} · {s.n_trials ?? "?"} trials · {fmtDate(s.created_at)}
+              </span>
+              <Button asChild variant="outline" size="sm">
+                <Link href={`/explorer?study=${encodeURIComponent(s.id)}`}>Explore</Link>
+              </Button>
+              <Button asChild variant="outline" size="sm">
+                <Link href={`/reports?study=${encodeURIComponent(s.id)}`}>Report</Link>
+              </Button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="outline" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - STUDIES_PAGE))}>
+          Previous
+        </Button>
+        <Button variant="outline" disabled={offset + STUDIES_PAGE >= total} onClick={() => setOffset(offset + STUDIES_PAGE)}>
+          Next
+        </Button>
+        <span className="text-sm text-muted-foreground tabular">
+          {total === 0 ? "0" : `${offset + 1}–${Math.min(offset + STUDIES_PAGE, total)}`} of {total}
+        </span>
+      </div>
+    </>
+  );
+}
+
 export function OverviewScreen() {
   const router = useRouter();
   const health = useHealth();
@@ -70,6 +120,9 @@ export function OverviewScreen() {
   const run = useRun();
   const studies = studiesStore.use();
   const demo = demoStore.use();
+  const listProbe = useStudies({ limit: STUDIES_PAGE, offset: 0 });
+  const serverList = !!listProbe.data || (listProbe.isError && !isMissingEndpoint(listProbe.error));
+  const [offset, setOffset] = useState(0);
 
   return (
     <>
@@ -105,7 +158,7 @@ export function OverviewScreen() {
         />
         <Stat label="Application" value={health.data ? (health.data.adapter.healthy ? "Connected" : "Unhealthy") : "…"} hint={health.data?.adapter.detail} />
         <Stat label="Dataset cases" value={stats.data ? fmtNumber(stats.data.n_cases) : "…"} hint={stats.data ? `${stats.data.n_documents} documents · ${stats.data.name}` : undefined} />
-        <Stat label="Studies in this browser" value={studies.length} hint="remembered ids" />
+        <Stat label={serverList ? "Studies" : "Studies in this browser"} value={listProbe.data ? listProbe.data.total : studies.length} hint={listProbe.data ? "from GET /api/studies" : "remembered ids"} />
       </dl>
 
       {health.isError ? <ErrorState className="mb-6" error={health.error} onRetry={() => void health.refetch()} /> : null}
@@ -144,10 +197,14 @@ export function OverviewScreen() {
         <Card>
           <CardHeader>
             <CardTitle>Recent studies</CardTitle>
-            <CardDescription>Studies started or opened in this browser.</CardDescription>
+            <CardDescription>{serverList ? "Studies of your tenant on this backend, newest first." : "Studies started or opened in this browser."}</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
-            {studies.length === 0 ? (
+            {serverList ? (
+              <ServerStudies offset={offset} setOffset={setOffset} />
+            ) : listProbe.isPending ? (
+              <LoadingState label="Loading studies" rows={3} />
+            ) : studies.length === 0 ? (
               <EmptyState
                 title="No studies yet"
                 description={
@@ -164,7 +221,7 @@ export function OverviewScreen() {
                 ))}
               </ul>
             )}
-            <Callout title="API gap">The backend has no “list studies” endpoint yet, so this list is kept locally. Studies are still verified against GET /api/optimization/{"{id}"}.</Callout>
+            {serverList ? null : <Callout title="API gap">This backend has no GET /api/studies yet, so this list is kept in this browser (per tenant). Studies are still verified against GET /api/optimization/{"{id}"}.</Callout>}
           </CardContent>
         </Card>
       </div>

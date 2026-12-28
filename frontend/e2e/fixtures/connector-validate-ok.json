@@ -1,0 +1,158 @@
+{
+ "valid": true,
+ "type": "blackbox_http",
+ "normalized": {
+  "kind": "blackbox_http",
+  "base_url": "http://127.0.0.1:43899/api",
+  "description": "",
+  "simulated": false,
+  "request": {
+   "method": "POST",
+   "path": "/v1/query",
+   "question_path": "input.question",
+   "body_template": {
+    "options": {
+     "stream": false
+    }
+   },
+   "query_params": {}
+  },
+  "response": {
+   "answer_path": "data.answer",
+   "documents_path": "data.sources",
+   "document": {
+    "id_path": "doc",
+    "chunk_id_path": "chunk",
+    "text_path": "content",
+    "score_path": "sim"
+   },
+   "citations_path": "data.citations",
+   "abstained_path": "data.abstained",
+   "latency_ms_path": "meta.latency_ms",
+   "input_tokens_path": "meta.usage.in",
+   "output_tokens_path": "meta.usage.out",
+   "metadata_paths": {
+    "model": "meta.model"
+   }
+  },
+  "auth": {
+   "type": "bearer",
+   "secret_ref": "env:TEST_RAG_KEY",
+   "username": null,
+   "header_name": "X-API-Key",
+   "query_param": "api_key"
+  },
+  "headers": {
+   "X-Tenant": "acme"
+  },
+  "timeouts": {
+   "connect_seconds": 2.0,
+   "read_seconds": 2.0,
+   "total_seconds": 5.0
+  },
+  "retries": {
+   "max_retries": 2,
+   "backoff_seconds": 0.01,
+   "backoff_multiplier": 2.0,
+   "max_backoff_seconds": 10.0,
+   "retry_on_status": [
+    429,
+    502,
+    503,
+    504
+   ],
+   "retry_on_timeout": true,
+   "respect_retry_after": true
+  },
+  "limits": {
+   "max_request_bytes": 1048576,
+   "max_response_bytes": 5242880,
+   "max_documents": 100
+  },
+  "parameters": {
+   "top_k": {
+    "target": "body",
+    "path": "options.k",
+    "value_map": {},
+    "mode": "per_request"
+   },
+   "retrieval_strategy": {
+    "target": "body",
+    "path": "options.mode",
+    "value_map": {
+     "dense": "vector",
+     "sparse": "keyword",
+     "hybrid": "mix",
+     "multi_query": "mq"
+    },
+    "mode": "per_request"
+   },
+   "bm25_weight": {
+    "target": "query",
+    "path": "alpha",
+    "value_map": {},
+    "mode": "per_request"
+   }
+  },
+  "custom_parameters": [],
+  "baseline_configuration": {},
+  "health": {
+   "path": "/health",
+   "method": "GET",
+   "expected_status": [
+    200
+   ]
+  },
+  "discovery": null
+ },
+ "warnings": [
+  "no capability discovery configured: supported parameters are exactly those mapped in the definition (declared, not verified)"
+ ],
+ "capabilities": {
+  "simulated": false,
+  "supported_parameters": [
+   "chunk_size",
+   "retrieval_strategy",
+   "top_k",
+   "bm25_weight"
+  ],
+  "unsupported_parameters": [
+   "abstention_threshold",
+   "child_chunk_size",
+   "chunk_overlap",
+   "chunking_strategy",
+   "citation_mode",
+   "context_format",
+   "context_window_budget",
+   "contextual_retrieval"
+  ],
+  "requires_reindex": [
+   "chunk_size"
+  ],
+  "per_request": [
+   "retrieval_strategy",
+   "top_k",
+   "bm25_weight"
+  ],
+  "requires_infrastructure_change": [
+   "embedding_model"
+  ],
+  "retrieval_methods": [
+   "dense",
+   "sparse",
+   "hybrid",
+   "multi_query"
+  ],
+  "embedding_providers": [],
+  "generation_providers": [],
+  "unsupported_reasons": {
+   "abstention_threshold": "no parameter mapping is declared in the connector definition",
+   "child_chunk_size": "no parameter mapping is declared in the connector definition",
+   "chunk_overlap": "no parameter mapping is declared in the connector definition",
+   "chunking_strategy": "no parameter mapping is declared in the connector definition"
+  },
+  "notes": [
+   "re-index parameters are sent with each request, but the application itself must re-index; RAGOptima does not trigger indexing"
+  ]
+ }
+}

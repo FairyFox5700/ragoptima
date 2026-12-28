@@ -1,0 +1,98 @@
+{
+ "application_id": "demo",
+ "live": false,
+ "capabilities": {
+  "simulated": true,
+  "supported_parameters": [
+   "chunk_size",
+   "chunk_overlap",
+   "chunking_strategy",
+   "embedding_model",
+   "retrieval_strategy",
+   "top_k",
+   "bm25_weight",
+   "reranker_enabled",
+   "reranker_candidate_pool",
+   "temperature",
+   "max_output_tokens",
+   "system_prompt_version",
+   "abstention_threshold"
+  ],
+  "unsupported_parameters": [
+   "semantic_chunk_threshold",
+   "parent_chunk_size",
+   "child_chunk_size",
+   "metadata_extraction_enabled",
+   "document_cleaning_enabled",
+   "embedding_dimensions",
+   "normalization",
+   "similarity_metric",
+   "embedding_batch_size",
+   "similarity_threshold",
+   "dense_weight",
+   "query_expansion_enabled",
+   "query_rewriting_enabled",
+   "metadata_filtering_enabled",
+   "multi_query_enabled",
+   "reranker_model",
+   "reranker_top_n",
+   "reranker_threshold",
+   "generation_model",
+   "context_format",
+   "citation_mode",
+   "context_window_budget",
+   "parent_child_retrieval",
+   "contextual_retrieval",
+   "query_decomposition",
+   "hierarchical_retrieval",
+   "multi_vector_retrieval"
+  ],
+  "requires_reindex": [
+   "chunk_size",
+   "chunk_overlap",
+   "chunking_strategy",
+   "embedding_model"
+  ],
+  "per_request": [
+   "retrieval_strategy",
+   "top_k",
+   "bm25_weight",
+   "reranker_enabled",
+   "reranker_candidate_pool",
+   "temperature",
+   "max_output_tokens",
+   "system_prompt_version",
+   "abstention_threshold"
+  ],
+  "requires_infrastructure_change": [],
+  "retrieval_methods": [
+   "dense",
+   "sparse",
+   "hybrid",
+   "multi_query"
+  ],
+  "embedding_providers": [
+   "simulated"
+  ],
+  "generation_providers": [
+   "simulated"
+  ],
+  "unsupported_reasons": {},
+  "notes": []
+ },
+ "registry_parameters": [
+  "chunk_size",
+  "chunk_overlap",
+  "chunking_strategy",
+  "embedding_model",
+  "retrieval_strategy",
+  "top_k",
+  "bm25_weight",
+  "reranker_enabled",
+  "reranker_candidate_pool",
+  "temperature",
+  "max_output_tokens",
+  "system_prompt_version",
+  "abstention_threshold"
+ ]
+}

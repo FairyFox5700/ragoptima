@@ -1,0 +1,11 @@
+{
+ "error": {
+  "code": "invalid_connector_spec",
+  "message": "parameters.ghost: unknown parameter (not in the registry or custom_parameters)",
+  "details": {
+   "errors": [
+    "parameters.ghost: unknown parameter (not in the registry or custom_parameters)"
+   ]
+  }
+ }
+}

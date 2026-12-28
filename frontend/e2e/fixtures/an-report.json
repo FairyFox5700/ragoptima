@@ -1,0 +1,1245 @@
+{
+ "analysis_id": "3f3356d8-81d2-4e69-840a-4c89976f509a",
+ "study_id": "a8b7f47a-92e5-42dc-96e1-140f4cf7adbd",
+ "kind": "report",
+ "cached": false,
+ "created_at": "2026-12-28T01:43:21.562023",
+ "params": {
+  "min_samples": 30,
+  "seed": 0
+ },
+ "result": {
+  "study_report": {
+   "study_id": "a8b7f47a-92e5-42dc-96e1-140f4cf7adbd",
+   "name": "fx-run",
+   "status": "completed",
+   "simulated": true,
+   "notice": "SIMULATED: synthetic documents, simulated retrieval/generation, simulated latency and cost. Not production measurements.",
+   "algorithm": "tpe",
+   "budget": {
+    "max_trials": 6,
+    "max_seconds": null,
+    "max_cost": null,
+    "patience": null,
+    "min_delta": 0.0,
+    "target_score": null
+   },
+   "n_trials": 6,
+   "stop_reason": "max_trials",
+   "total_search_cost": 2.310472593,
+   "strategy": "scalarized",
+   "strategy_explanation": "Quality-first: scalar score = weighted mean of min-max-normalized objectives, with correctness, faithfulness and hallucination dominating; latency and cost only break ties. Algorithm: tpe (optimizes the weighted normalized scalar score). Final selection among the shortlist uses the scalar score on the validation set.",
+   "objectives": {
+    "objectives": [
+     {
+      "metric": "answer_correctness",
+      "direction": "maximize",
+      "lower": 0.0,
+      "upper": 1.0,
+      "weight": 4.0
+     },
+     {
+      "metric": "faithfulness",
+      "direction": "maximize",
+      "lower": 0.5,
+      "upper": 1.0,
+      "weight": 2.0
+     },
+     {
+      "metric": "hallucination_rate",
+      "direction": "minimize",
+      "lower": 0.0,
+      "upper": 0.5,
+      "weight": 2.0
+     },
+     {
+      "metric": "p95_latency_ms",
+      "direction": "minimize",
+      "lower": 500.0,
+      "upper": 6000.0,
+      "weight": 0.25
+     },
+     {
+      "metric": "cost_per_query",
+      "direction": "minimize",
+      "lower": 0.0,
+      "upper": 0.01,
+      "weight": 0.25
+     }
+    ],
+    "constraints": [],
+    "explanation": "Quality-first: scalar score = weighted mean of min-max-normalized objectives, with correctness, faithfulness and hallucination dominating; latency and cost only break ties."
+   },
+   "baseline": {
+    "error_rate": 0.0,
+    "recall@k": 0.7988553113553113,
+    "precision@k": 0.269017094017094,
+    "mrr": 0.5675213675213675,
+    "ndcg@k": 0.6034591682701332,
+    "hit_rate@k": 0.9230769230769231,
+    "context_precision": 0.23076923076923078,
+    "context_recall": 0.7297161172161173,
+    "answer_correctness": 0.6421934865900383,
+    "answer_relevance": 0.5893151074072126,
+    "abstention_accuracy": 0.8735632183908046,
+    "faithfulness": 0.9374135015311486,
+    "hallucination_rate": 0.3448275862068966,
+    "citation_accuracy": 0.3780392156862745,
+    "cost_per_query": 0.0022223179425287357,
+    "avg_input_tokens": 3928.6206896551726,
+    "avg_output_tokens": 171.17241379310346,
+    "avg_total_tokens": 4099.793103448276,
+    "avg_latency_ms": 1525.8367606397965,
+    "p50_latency_ms": 1542.1250038950345,
+    "p95_latency_ms": 2004.4707068438804,
+    "p99_latency_ms": 2152.7064851497335,
+    "total_cost": 0.193341661,
+    "cost_per_successful_answer": 0.0028432597205882352
+   },
+   "winner": {
+    "config": {
+     "chunk_size": 800,
+     "chunk_overlap": 150,
+     "chunking_strategy": "fixed",
+     "embedding_model": "sim-embed-small",
+     "retrieval_strategy": "multi_query",
+     "top_k": 6,
+     "bm25_weight": 0.5,
+     "reranker_enabled": false,
+     "reranker_candidate_pool": 20,
+     "temperature": 0.3,
+     "max_output_tokens": 512,
+     "system_prompt_version": "v2",
+     "abstention_threshold": 0.7
+    },
+    "config_id": "1bc5e958-ad33-4724-8fe0-6c18cb9f17fa",
+    "trial": 0,
+    "validation": {
+     "error_rate": 0.0,
+     "recall@k": 0.9385964912280701,
+     "precision@k": 0.3526315789473684,
+     "mrr": 0.8482456140350877,
+     "ndcg@k": 0.8657083746778627,
+     "hit_rate@k": 0.9473684210526315,
+     "context_precision": 0.23976608187134502,
+     "context_recall": 0.9736842105263158,
+     "answer_correctness": 0.8642857142857142,
+     "answer_relevance": 0.6800163287005393,
+     "abstention_accuracy": 0.9047619047619048,
+     "faithfulness": 0.9428571428571428,
+     "hallucination_rate": 0.3333333333333333,
+     "citation_accuracy": 0.3913832199546485,
+     "cost_per_query": 0.005495461952380953,
+     "avg_input_tokens": 10301.57142857143,
+     "avg_output_tokens": 228.95238095238096,
+     "avg_total_tokens": 10530.52380952381,
+     "avg_latency_ms": 2739.465544294966,
+     "p50_latency_ms": 2746.618447646128,
+     "p95_latency_ms": 2936.8539517598497,
+     "p99_latency_ms": 2971.6021454030556,
+     "total_cost": 0.11540470100000001,
+     "cost_per_successful_answer": 0.006073931631578948
+    }
+   },
+   "holdout": {
+    "baseline": {
+     "error_rate": 0.0,
+     "recall@k": 0.6792929292929293,
+     "precision@k": 0.22525252525252526,
+     "mrr": 0.5510101010101011,
+     "ndcg@k": 0.5455647530772565,
+     "hit_rate@k": 0.7878787878787878,
+     "context_precision": 0.2,
+     "context_recall": 0.6439393939393939,
+     "answer_correctness": 0.570382882882883,
+     "answer_relevance": 0.5076048530593985,
+     "abstention_accuracy": 0.8918918918918919,
+     "faithfulness": 0.9626330876330876,
+     "hallucination_rate": 0.24324324324324326,
+     "citation_accuracy": 0.3481981981981982,
+     "cost_per_query": 0.0021266428108108106,
+     "avg_input_tokens": 3725.5405405405404,
+     "avg_output_tokens": 175.0810810810811,
+     "avg_total_tokens": 3900.6216216216217,
+     "avg_latency_ms": 1495.7374071515135,
+     "p50_latency_ms": 1460.3410895635925,
+     "p95_latency_ms": 2123.5896781422553,
+     "p99_latency_ms": 2345.1645458062108,
+     "total_cost": 0.078685784,
+     "cost_per_successful_answer": 0.002713302896551724
+    },
+    "winner": {
+     "error_rate": 0.0,
+     "recall@k": 0.9482323232323233,
+     "precision@k": 0.3565656565656566,
+     "mrr": 0.8494949494949495,
+     "ndcg@k": 0.8792145915875557,
+     "hit_rate@k": 0.9696969696969697,
+     "context_precision": 0.29797979797979796,
+     "context_recall": 0.9318181818181818,
+     "answer_correctness": 0.8130630630630631,
+     "answer_relevance": 0.6443346336203479,
+     "abstention_accuracy": 0.8648648648648649,
+     "faithfulness": 0.990527329813044,
+     "hallucination_rate": 0.08108108108108109,
+     "citation_accuracy": 0.3586734693877551,
+     "cost_per_query": 0.0037358743783783782,
+     "avg_input_tokens": 6585.1621621621625,
+     "avg_output_tokens": 293.02702702702703,
+     "avg_total_tokens": 6878.189189189189,
+     "avg_latency_ms": 2491.7530136521127,
+     "p50_latency_ms": 2606.3265948468947,
+     "p95_latency_ms": 3509.33182193401,
+     "p99_latency_ms": 3724.7709784985536,
+     "total_cost": 0.138227352,
+     "cost_per_successful_answer": 0.00431960475
+    },
+    "improvement_in_scalar_score": 0.19149732583961698
+   },
+   "comparison": {
+    "error_rate": {
+     "metric": "error_rate",
+     "baseline": 0.0,
+     "candidate": 0.0,
+     "delta": 0.0,
+     "ci_low": 0.0,
+     "ci_high": 0.0,
+     "n_pairs": 37,
+     "significant": false,
+     "note": ""
+    },
+    "recall@k": {
+     "metric": "recall@k",
+     "baseline": 0.6792929292929293,
+     "candidate": 0.9482323232323233,
+     "delta": 0.2689393939393939,
+     "ci_low": 0.15142045454545472,
+     "ci_high": 0.3939393939393939,
+     "n_pairs": 33,
+     "significant": true,
+     "note": ""
+    },
+    "precision@k": {
+     "metric": "precision@k",
+     "baseline": 0.22525252525252526,
+     "candidate": 0.35656565656565664,
+     "delta": 0.13131313131313133,
+     "ci_low": 0.058585858585858595,
+     "ci_high": 0.22071969696969693,
+     "n_pairs": 33,
+     "significant": true,
+     "note": ""
+    },
+    "mrr": {
+     "metric": "mrr",
+     "baseline": 0.5510101010101011,
+     "candidate": 0.8494949494949494,
+     "delta": 0.29848484848484846,
+     "ci_low": 0.1595959595959596,
+     "ci_high": 0.4328409090909091,
+     "n_pairs": 33,
+     "significant": true,
+     "note": ""
+    },
+    "ndcg@k": {
+     "metric": "ndcg@k",
+     "baseline": 0.5455647530772565,
+     "candidate": 0.8792145915875558,
+     "delta": 0.33364983851029906,
+     "ci_low": 0.21482369622275096,
+     "ci_high": 0.45478203313539545,
+     "n_pairs": 33,
+     "significant": true,
+     "note": ""
+    },
+    "hit_rate@k": {
+     "metric": "hit_rate@k",
+     "baseline": 0.7878787878787878,
+     "candidate": 0.9696969696969697,
+     "delta": 0.18181818181818182,
+     "ci_low": 0.06060606060606061,
+     "ci_high": 0.3333333333333333,
+     "n_pairs": 33,
+     "significant": true,
+     "note": ""
+    },
+    "context_precision": {
+     "metric": "context_precision",
+     "baseline": 0.2,
+     "candidate": 0.29797979797979796,
+     "delta": 0.09797979797979797,
+     "ci_low": 0.015151515151515135,
+     "ci_high": 0.2010353535353534,
+     "n_pairs": 33,
+     "significant": true,
+     "note": ""
+    },
+    "context_recall": {
+     "metric": "context_recall",
+     "baseline": 0.6439393939393939,
+     "candidate": 0.9318181818181818,
+     "delta": 0.2878787878787879,
+     "ci_low": 0.16666666666666666,
+     "ci_high": 0.41161616161616166,
+     "n_pairs": 33,
+     "significant": true,
+     "note": ""
+    },
+    "answer_correctness": {
+     "metric": "answer_correctness",
+     "baseline": 0.570382882882883,
+     "candidate": 0.8130630630630631,
+     "delta": 0.2426801801801802,
+     "ci_low": 0.07657657657657657,
+     "ci_high": 0.3907657657657657,
+     "n_pairs": 37,
+     "significant": true,
+     "note": ""
+    },
+    "answer_relevance": {
+     "metric": "answer_relevance",
+     "baseline": 0.5030104815819102,
+     "candidate": 0.6443346336203479,
+     "delta": 0.14132415203843776,
+     "ci_low": 0.04497321874554019,
+     "ci_high": 0.2418362812782455,
+     "n_pairs": 28,
+     "significant": true,
+     "note": ""
+    },
+    "abstention_accuracy": {
+     "metric": "abstention_accuracy",
+     "baseline": 0.8918918918918919,
+     "candidate": 0.8648648648648649,
+     "delta": -0.02702702702702703,
+     "ci_low": -0.1891891891891892,
+     "ci_high": 0.13513513513513514,
+     "n_pairs": 37,
+     "significant": false,
+     "note": ""
+    },
+    "faithfulness": {
+     "metric": "faithfulness",
+     "baseline": 0.9863365800865801,
+     "candidate": 0.9905273298130443,
+     "delta": 0.004190749726464014,
+     "ci_low": -0.014712965605822748,
+     "ci_high": 0.02340070643642072,
+     "n_pairs": 28,
+     "significant": false,
+     "note": ""
+    },
+    "hallucination_rate": {
+     "metric": "hallucination_rate",
+     "baseline": 0.24324324324324326,
+     "candidate": 0.08108108108108109,
+     "delta": -0.16216216216216217,
+     "ci_low": -0.32432432432432434,
+     "ci_high": 0.0,
+     "n_pairs": 37,
+     "significant": false,
+     "note": ""
+    },
+    "citation_accuracy": {
+     "metric": "citation_accuracy",
+     "baseline": 0.3351190476190476,
+     "candidate": 0.3586734693877552,
+     "delta": 0.023554421768707475,
+     "ci_low": -0.08954719387755103,
+     "ci_high": 0.13990433673469374,
+     "n_pairs": 28,
+     "significant": false,
+     "note": ""
+    },
+    "cost": {
+     "metric": "cost",
+     "baseline": 0.0021266428108108106,
+     "candidate": 0.0037358743783783782,
+     "delta": 0.0016092315675675672,
+     "ci_low": 0.0013563915040540541,
+     "ci_high": 0.0018465250878378378,
+     "n_pairs": 37,
+     "significant": true,
+     "note": ""
+    },
+    "input_tokens": {
+     "metric": "input_tokens",
+     "baseline": 3725.5405405405404,
+     "candidate": 6585.1621621621625,
+     "delta": 2859.6216216216217,
+     "ci_low": 2410.508108108108,
+     "ci_high": 3290.581756756756,
+     "n_pairs": 37,
+     "significant": true,
+     "note": ""
+    },
+    "output_tokens": {
+     "metric": "output_tokens",
+     "baseline": 175.0810810810811,
+     "candidate": 293.02702702702703,
+     "delta": 117.94594594594595,
+     "ci_low": 69.72837837837838,
+     "ci_high": 161.00608108108105,
+     "n_pairs": 37,
+     "significant": true,
+     "note": ""
+    },
+    "total_tokens": {
+     "metric": "total_tokens",
+     "baseline": 3900.6216216216217,
+     "candidate": 6878.189189189189,
+     "delta": 2977.5675675675675,
+     "ci_low": 2524.7006756756755,
+     "ci_high": 3411.5540540540537,
+     "n_pairs": 37,
+     "significant": true,
+     "note": ""
+    },
+    "latency_ms": {
+     "metric": "latency_ms",
+     "baseline": 1495.7374071515133,
+     "candidate": 2491.7530136521123,
+     "delta": 996.0156065005993,
+     "ci_low": 757.3597479116959,
+     "ci_high": 1226.1496517595249,
+     "n_pairs": 37,
+     "significant": true,
+     "note": ""
+    }
+   },
+   "regressions": {
+    "has_regressions": true,
+    "insufficient_data": false,
+    "regressions": [
+     {
+      "metric": "p95_latency_ms",
+      "baseline": 2123.5896781422553,
+      "candidate": 3509.33182193401,
+      "change": 1385.7421437917546,
+      "reason": "increased by 65% (> allowed 25%)"
+     },
+     {
+      "metric": "cost_per_query",
+      "baseline": 0.0021266428108108106,
+      "candidate": 0.0037358743783783782,
+      "change": 0.0016092315675675676,
+      "reason": "increased by 76% (> allowed 25%)"
+     }
+    ],
+    "improvements": [
+     "answer_correctness",
+     "recall@k",
+     "faithfulness",
+     "citation_accuracy",
+     "context_precision",
+     "context_recall",
+     "mrr",
+     "ndcg@k",
+     "precision@k",
+     "hit_rate@k",
+     "answer_relevance",
+     "hallucination_rate"
+    ],
+    "summary": "Improved: answer_correctness increased (0.57 -> 0.813), recall@k increased (0.679 -> 0.948), faithfulness increased (0.963 -> 0.991), citation_accuracy increased (0.348 -> 0.359), context_precision increased (0.2 -> 0.298), context_recall increased (0.644 -> 0.932), mrr increased (0.551 -> 0.849), ndcg@k increased (0.546 -> 0.879), precision@k increased (0.225 -> 0.357), hit_rate@k increased (0.788 -> 0.97), answer_relevance increased (0.508 -> 0.644), hallucination_rate decreased (0.243 -> 0.0811). Regressions: p95_latency_ms increased (2.12e+03 -> 3.51e+03): increased by 65% (> allowed 25%); cost_per_query increased (0.00213 -> 0.00374): increased by 76% (> allowed 25%). This configuration does not satisfy the quality constraints."
+   },
+   "config_diff": {
+    "abstention_threshold": {
+     "baseline": 0.0,
+     "candidate": 0.7
+    },
+    "chunk_overlap": {
+     "baseline": 100,
+     "candidate": 150
+    },
+    "chunk_size": {
+     "baseline": 1000,
+     "candidate": 800
+    },
+    "max_output_tokens": {
+     "baseline": 256,
+     "candidate": 512
+    },
+    "retrieval_strategy": {
+     "baseline": "dense",
+     "candidate": "multi_query"
+    },
+    "system_prompt_version": {
+     "baseline": "v1",
+     "candidate": "v2"
+    },
+    "temperature": {
+     "baseline": 0.2,
+     "candidate": 0.3
+    },
+    "top_k": {
+     "baseline": 5,
+     "candidate": 6
+    }
+   },
+   "verdict": {
+    "level": "improved_with_regressions",
+    "text": "The holdout score improved (+0.1915) but regressions were detected in: p95_latency_ms, cost_per_query. Do not deploy without reviewing these trade-offs."
+   },
+   "validated_improvement": true,
+   "limitations": [
+    "Optimizer-selected scores on train/validation are optimistically biased; only the holdout numbers are unbiased, and they come from a single evaluation.",
+    "Holdout evaluation used n=37 cases; bootstrap confidence intervals treat cases as independent and small differences are not claimed significant.",
+    "Metrics are deterministic lexical heuristics (no LLM judge, no human labels).",
+    "Only one holdout evaluation was made; re-using the holdout for further model selection would invalidate it.",
+    "Trials ran sequentially; parallel/distributed execution is not implemented.",
+    "All numbers are SIMULATED (synthetic corpus, simulated latency and cost); they are not production measurements."
+   ]
+  },
+  "analytics": {
+   "importance": {
+    "target": "score",
+    "higher_is_better": true,
+    "n_trials": 40,
+    "n_excluded": {
+     "not_complete": 0,
+     "duplicate_config": 0,
+     "missing_target": 0
+    },
+    "min_samples": 30,
+    "insufficient_data": false,
+    "parameters": [
+     {
+      "param": "abstention_threshold",
+      "kind": "numeric",
+      "rank": 1,
+      "n_active": 40,
+      "n_levels": 5,
+      "effect": 0.48242491243637653,
+      "eta2": 0.5411850182732615,
+      "effect_ci": [
+       0.41977897768826133,
+       0.781877805476265
+      ],
+      "p_value": 0.001996007984031936,
+      "p_adjusted": 0.02395209580838323,
+      "normalized": 0.33288296116947197,
+      "permutation_importance": 0.3941704841697092,
+      "permutation_se": 0.04877849759749303,
+      "confidence": "medium",
+      "notes": []
+     },
+     {
+      "param": "temperature",
+      "kind": "numeric",
+      "rank": 2,
+      "n_active": 40,
+      "n_levels": 4,
+      "effect": 0.21820682711465278,
+      "eta2": 0.2823599929506736,
+      "effect_ci": [
+       0.07081756245812526,
+       0.48490642058191424
+      ],
+      "p_value": 0.003992015968063872,
+      "p_adjusted": 0.04391217564870259,
+      "normalized": 0.15056713052085643,
+      "permutation_importance": 0.11752840621467205,
+      "permutation_se": 0.036861796036062315,
+      "confidence": "medium",
+      "notes": []
+     }
+    ],
+    "constant_params": [
+     "embedding_model"
+    ],
+    "surrogate_oob_r2": 0.48983080088600994,
+    "method_agreement": 0.9040577198379657,
+    "sampling": "adaptive",
+    "methods": [
+     "variance_explained (omega^2, permutation p-value, Holm-adjusted)",
+     "random-forest permutation importance (out-of-bag)"
+    ],
+    "warnings": [
+     "Fewer than 5 trials per varied parameter (40 trials, 12 parameters): effects are easily confounded.",
+     "Trials were drawn by an adaptive optimizer (TPE/NSGA-II), which concentrates samples near promising regions: importance describes that region, not the whole search space."
+    ],
+    "caveats": [
+     "Importance is an association measured in the sampled trials; it is not causal evidence that changing a parameter will change the outcome by this amount.",
+     "Values describe this study's search space and sampled region; they may not transfer to other datasets, search ranges or applications."
+    ],
+    "meta": {
+     "study_id": "a8b7f47a-92e5-42dc-96e1-140f4cf7adbd",
+     "kind": "importance",
+     "target": "score",
+     "seed": 0,
+     "min_samples": 30,
+     "sampling": "adaptive",
+     "data_scope": "train-partition trials only",
+     "n_trials_total": 40,
+     "fingerprint": "2128fdb04b17106b7ca4e269d913d7d423f3f693adbe2db2147b20f0a6c01d1c"
+    }
+   },
+   "sensitivity": {
+    "target": "score",
+    "higher_is_better": true,
+    "n_trials": 40,
+    "min_samples": 30,
+    "insufficient_data": false,
+    "parameters": [
+     {
+      "param": "reranker_candidate_pool",
+      "kind": "numeric",
+      "n_active": 7,
+      "profile": [
+       {
+        "label": "10",
+        "low": 10.0,
+        "high": 10.0,
+        "n": 2,
+        "mean": 0.8203331514076128,
+        "se": 0.008482623434579395,
+        "trial_ids": [
+         12,
+         14
+        ]
+       },
+       {
+        "label": "15",
+        "low": 15.0,
+        "high": 15.0,
+        "n": 1,
+        "mean": 0.6955421640350463,
+        "se": null,
+        "trial_ids": [
+         5
+        ]
+       }
+      ],
+      "effect_range": 0.12479098737256644,
+      "normalized_effect": 0.375482413484985,
+      "best_level": "10",
+      "trend": "flat",
+      "spearman": -0.5052248022814559,
+      "spearman_p_adjusted": 1.0,
+      "reliable": false,
+      "n_one_factor_pairs": 0,
+      "mean_abs_one_factor_delta": null,
+      "notes": [
+       "conditional parameter: active in 7 of 40 trials",
+       "some levels/bins have fewer than 3 trials; their means are unreliable"
+      ]
+     },
+     {
+      "param": "abstention_threshold",
+      "kind": "numeric",
+      "n_active": 40,
+      "profile": [
+       {
+        "label": "[0.05, 0.5]",
+        "low": 0.05,
+        "high": 0.5,
+        "n": 8,
+        "mean": 0.7617118899399931,
+        "se": 0.015177619226065536,
+        "trial_ids": [
+         1,
+         2
+        ]
+       },
+       {
+        "label": "[0.55, 0.6]",
+        "low": 0.55,
+        "high": 0.6,
+        "n": 8,
+        "mean": 0.7452604054009757,
+        "se": 0.027521578467351555,
+        "trial_ids": [
+         8,
+         10
+        ]
+       }
+      ],
+      "effect_range": 0.12354274898321371,
+      "normalized_effect": 0.3717266008825934,
+      "best_level": "0.75",
+      "trend": "non_monotonic",
+      "spearman": 0.46380221736242805,
+      "spearman_p_adjusted": 0.021069507179944862,
+      "reliable": true,
+      "n_one_factor_pairs": 0,
+      "mean_abs_one_factor_delta": null,
+      "notes": []
+     }
+    ],
+    "one_factor": [],
+    "local_to_best": {
+     "best_trial": 34,
+     "best_value": 0.891409557529865,
+     "neighbours": []
+    },
+    "warnings": [
+     "No two trials differ in exactly one parameter: there are no controlled single-parameter comparisons in this data."
+    ],
+    "caveats": [
+     "Profiles are associations within the sampled trials, not causal effects.",
+     "Other parameters vary between trials, so a profile mixes the parameter's own association with whatever else co-varied."
+    ],
+    "meta": {
+     "study_id": "a8b7f47a-92e5-42dc-96e1-140f4cf7adbd",
+     "kind": "sensitivity",
+     "target": "score",
+     "seed": 0,
+     "min_samples": 30,
+     "sampling": "adaptive",
+     "data_scope": "train-partition trials only",
+     "n_trials_total": 40,
+     "fingerprint": "bb90c38591521326b1efae48b3820662ef738d8b811cdaf25c38d06f0b51651c"
+    }
+   },
+   "correlations": {
+    "target": "score",
+    "n_trials": 40,
+    "min_samples": 30,
+    "insufficient_data": false,
+    "param_metric": [
+     {
+      "param": "top_k",
+      "metric": "cost_per_query",
+      "method": "spearman",
+      "value": 0.7794795930326139,
+      "ci": [
+       0.5889940661881939,
+       0.8879099639567652
+      ],
+      "p_value": 6.902296029327086e-10,
+      "p_adjusted": 4.5555153793558764e-08,
+      "n": 40,
+      "significant": true,
+      "reliable": true,
+      "interpretation": "Trials with larger top_k tended to have higher cost_per_query (rho=+0.78, n=40)"
+     },
+     {
+      "param": "top_k",
+      "metric": "p95_latency_ms",
+      "method": "spearman",
+      "value": 0.7535190474520942,
+      "ci": [
+       0.5483000819504829,
+       0.8731409826982891
+      ],
+      "p_value": 6.7863236554353196e-09,
+      "p_adjusted": 4.411110376032958e-07,
+      "n": 40,
+      "significant": true,
+      "reliable": true,
+      "interpretation": "Trials with larger top_k tended to have higher p95_latency_ms (rho=+0.75, n=40)"
+     }
+    ],
+    "metric_metric": [
+     {
+      "a": "answer_correctness",
+      "b": "faithfulness",
+      "value": -0.01763850449940044,
+      "n": 40,
+      "tradeoff": false
+     },
+     {
+      "a": "answer_correctness",
+      "b": "hallucination_rate",
+      "value": -0.012148210201960063,
+      "n": 40,
+      "tradeoff": false
+     }
+    ],
+    "param_param": [],
+    "tradeoffs": [
+     "Trials with higher answer_correctness tended to have higher cost_per_query (rho=+0.51, n=40); since higher answer_correctness and lower cost_per_query are preferred, being better on one went with being worse on the other in these trials.",
+     "Trials with higher answer_correctness tended to have higher p95_latency_ms (rho=+0.37, n=40); since higher answer_correctness and lower p95_latency_ms are preferred, being better on one went with being worse on the other in these trials."
+    ],
+    "warnings": [],
+    "caveats": [
+     "Correlation is association within the sampled trials, not causation.",
+     "p-values for Spearman use a normal approximation and categorical ones a one-way ANOVA F-test (assumes roughly normal residuals). All are Holm-corrected across parameter x metric tests."
+    ],
+    "meta": {
+     "study_id": "a8b7f47a-92e5-42dc-96e1-140f4cf7adbd",
+     "kind": "correlations",
+     "target": "score",
+     "seed": 0,
+     "min_samples": 30,
+     "sampling": "adaptive",
+     "data_scope": "train-partition trials only",
+     "n_trials_total": 40,
+     "fingerprint": "71d5de4b7c1536d5a963d0627a9abb628ed9cca188810edea5c3d53514e8bc2b"
+    }
+   },
+   "interactions": {
+    "target": "score",
+    "higher_is_better": true,
+    "n_trials": 40,
+    "min_samples": 30,
+    "insufficient_data": false,
+    "pairs": [
+     {
+      "param_a": "system_prompt_version",
+      "param_b": "max_output_tokens",
+      "n": 40,
+      "n_cells": 7,
+      "min_cell_n": 1,
+      "raw_share": 0.18597432814577727,
+      "interaction_share": 0.13839480047014863,
+      "p_value": 0.033112582781456956,
+      "p_adjusted": 0.9271523178807948,
+      "significant": false,
+      "confidence": "insufficient",
+      "cells": [
+       {
+        "a_label": "v1",
+        "b_label": "[192, 320]",
+        "n": 2,
+        "mean": 0.8065130236365246,
+        "trial_ids": [
+         19,
+         39
+        ]
+       },
+       {
+        "a_label": "v1",
+        "b_label": "[448, 512]",
+        "n": 1,
+        "mean": 0.5590611361635027,
+        "trial_ids": [
+         10
+        ]
+       }
+      ],
+      "best_cell": {
+       "a_label": "v2",
+       "b_label": "384",
+       "n": 12,
+       "mean": 0.8434803807725464,
+       "trial_ids": [
+        7,
+        12
+       ]
+      },
+      "notes": []
+     },
+     {
+      "param_a": "temperature",
+      "param_b": "system_prompt_version",
+      "n": 40,
+      "n_cells": 8,
+      "min_cell_n": 1,
+      "raw_share": 0.1919985322116904,
+      "interaction_share": 0.12419324604824064,
+      "p_value": 0.08609271523178808,
+      "p_adjusted": 1.0,
+      "significant": false,
+      "confidence": "insufficient",
+      "cells": [
+       {
+        "a_label": "0",
+        "b_label": "v1",
+        "n": 1,
+        "mean": 0.7926912163121558,
+        "trial_ids": [
+         19
+        ]
+       },
+       {
+        "a_label": "0",
+        "b_label": "v2",
+        "n": 13,
+        "mean": 0.8418364082538535,
+        "trial_ids": [
+         3,
+         18
+        ]
+       }
+      ],
+      "best_cell": {
+       "a_label": "0",
+       "b_label": "v2",
+       "n": 13,
+       "mean": 0.8418364082538535,
+       "trial_ids": [
+        3,
+        18
+       ]
+      },
+      "notes": []
+     }
+    ],
+    "examined_params": [
+     "abstention_threshold",
+     "temperature"
+    ],
+    "warnings": [
+     "12 parameters vary; only the 8 with the largest marginal importance were examined for interactions, so pure interactions between parameters with no marginal effect may be missed."
+    ],
+    "caveats": [
+     "Interaction shares are associations within the sampled trials, not causal effects.",
+     "Only pairwise interactions are examined; higher-order interactions are not."
+    ],
+    "meta": {
+     "study_id": "a8b7f47a-92e5-42dc-96e1-140f4cf7adbd",
+     "kind": "interactions",
+     "target": "score",
+     "seed": 0,
+     "min_samples": 30,
+     "sampling": "adaptive",
+     "data_scope": "train-partition trials only",
+     "n_trials_total": 40,
+     "fingerprint": "b3dd2df2a1162bc74aadae273576b258c4924847726abb9c2278e346e08080db"
+    }
+   },
+   "tradeoffs": {
+    "metrics": [
+     "answer_correctness",
+     "faithfulness"
+    ],
+    "directions": [
+     "maximize",
+     "maximize"
+    ],
+    "n_candidates": 40,
+    "n_excluded_infeasible": 0,
+    "n_excluded_incomplete": 0,
+    "n_dominated": 17,
+    "insufficient_data": false,
+    "front": [
+     {
+      "trial_id": 3,
+      "values": {
+       "answer_correctness": 0.6436781609195402,
+       "faithfulness": 0.9973045822102425,
+       "hallucination_rate": 0.011494252873563218,
+       "p95_latency_ms": 2333.600576928429,
+       "cost_per_query": 0.001491677965517241
+      },
+      "score": 0.8114490036608792,
+      "is_knee": false,
+      "extreme_for": [
+       "hallucination_rate"
+      ],
+      "dominates_n": 1,
+      "distance_to_ideal": 0.5108006692180668,
+      "tied_trial_ids": []
+     },
+     {
+      "trial_id": 11,
+      "values": {
+       "answer_correctness": 0.6549945265462507,
+       "faithfulness": 0.9874740124740125,
+       "hallucination_rate": 0.14942528735632185,
+       "p95_latency_ms": 2309.007687100198,
+       "cost_per_query": 0.0015362124482758619
+      },
+      "score": 0.7472400086244648,
+      "is_knee": false,
+      "extreme_for": [],
+      "dominates_n": 1,
+      "distance_to_ideal": 0.5837376469979462,
+      "tied_trial_ids": []
+     }
+    ],
+    "knee_trial_id": 23,
+    "extremes": {
+     "answer_correctness": 29,
+     "faithfulness": 18,
+     "hallucination_rate": 3,
+     "p95_latency_ms": 23,
+     "cost_per_query": 14
+    },
+    "steps": [],
+    "dominated_explanations": {
+     "0": {
+      "trial_id": 0,
+      "dominated_by": 30,
+      "better_on": [
+       "answer_correctness",
+       "faithfulness"
+      ],
+      "text": "Trial 0 is dominated by trial 30: trial 30 is at least as good on every objective and strictly better on answer_correctness, faithfulness, hallucination_rate, p95_latency_ms, cost_per_query."
+     },
+     "21": {
+      "trial_id": 21,
+      "dominated_by": 20,
+      "better_on": [
+       "answer_correctness",
+       "faithfulness"
+      ],
+      "text": "Trial 21 is dominated by trial 20: trial 20 is at least as good on every objective and strictly better on answer_correctness, faithfulness, p95_latency_ms, cost_per_query."
+     },
+     "28": {
+      "trial_id": 28,
+      "dominated_by": 20,
+      "better_on": [
+       "answer_correctness",
+       "faithfulness"
+      ],
+      "text": "Trial 28 is dominated by trial 20: trial 20 is at least as good on every objective and strictly better on answer_correctness, faithfulness, hallucination_rate, p95_latency_ms, cost_per_query."
+     },
+     "38": {
+      "trial_id": 38,
+      "dominated_by": 20,
+      "better_on": [
+       "answer_correctness",
+       "faithfulness"
+      ],
+      "text": "Trial 38 is dominated by trial 20: trial 20 is at least as good on every objective and strictly better on answer_correctness, faithfulness, hallucination_rate, p95_latency_ms, cost_per_query."
+     },
+     "27": {
+      "trial_id": 27,
+      "dominated_by": 20,
+      "better_on": [
+       "answer_correctness",
+       "faithfulness"
+      ],
+      "text": "Trial 27 is dominated by trial 20: trial 20 is at least as good on every objective and strictly better on answer_correctness, faithfulness, hallucination_rate, p95_latency_ms, cost_per_query."
+     },
+     "36": {
+      "trial_id": 36,
+      "dominated_by": 20,
+      "better_on": [
+       "answer_correctness",
+       "faithfulness"
+      ],
+      "text": "Trial 36 is dominated by trial 20: trial 20 is at least as good on every objective and strictly better on answer_correctness, faithfulness, hallucination_rate, p95_latency_ms, cost_per_query."
+     },
+     "19": {
+      "trial_id": 19,
+      "dominated_by": 31,
+      "better_on": [
+       "answer_correctness",
+       "faithfulness"
+      ],
+      "text": "Trial 19 is dominated by trial 31: trial 31 is at least as good on every objective and strictly better on answer_correctness, faithfulness, hallucination_rate, p95_latency_ms, cost_per_query."
+     },
+     "6": {
+      "trial_id": 6,
+      "dominated_by": 29,
+      "better_on": [
+       "answer_correctness",
+       "faithfulness"
+      ],
+      "text": "Trial 6 is dominated by trial 29: trial 29 is at least as good on every objective and strictly better on answer_correctness, faithfulness, hallucination_rate, p95_latency_ms, cost_per_query."
+     },
+     "8": {
+      "trial_id": 8,
+      "dominated_by": 20,
+      "better_on": [
+       "answer_correctness",
+       "faithfulness"
+      ],
+      "text": "Trial 8 is dominated by trial 20: trial 20 is at least as good on every objective and strictly better on answer_correctness, faithfulness, hallucination_rate, p95_latency_ms, cost_per_query."
+     },
+     "13": {
+      "trial_id": 13,
+      "dominated_by": 20,
+      "better_on": [
+       "answer_correctness",
+       "faithfulness"
+      ],
+      "text": "Trial 13 is dominated by trial 20: trial 20 is at least as good on every objective and strictly better on answer_correctness, faithfulness, hallucination_rate, p95_latency_ms, cost_per_query."
+     },
+     "1": {
+      "trial_id": 1,
+      "dominated_by": 35,
+      "better_on": [
+       "answer_correctness",
+       "faithfulness"
+      ],
+      "text": "Trial 1 is dominated by trial 35: trial 35 is at least as good on every objective and strictly better on answer_correctness, faithfulness, hallucination_rate, p95_latency_ms, cost_per_query."
+     },
+     "16": {
+      "trial_id": 16,
+      "dominated_by": 31,
+      "better_on": [
+       "answer_correctness",
+       "faithfulness"
+      ],
+      "text": "Trial 16 is dominated by trial 31: trial 31 is at least as good on every objective and strictly better on answer_correctness, faithfulness, hallucination_rate, p95_latency_ms, cost_per_query."
+     },
+     "15": {
+      "trial_id": 15,
+      "dominated_by": 20,
+      "better_on": [
+       "answer_correctness",
+       "faithfulness"
+      ],
+      "text": "Trial 15 is dominated by trial 20: trial 20 is at least as good on every objective and strictly better on answer_correctness, faithfulness, hallucination_rate, p95_latency_ms, cost_per_query."
+     },
+     "4": {
+      "trial_id": 4,
+      "dominated_by": 14,
+      "better_on": [
+       "answer_correctness",
+       "faithfulness"
+      ],
+      "text": "Trial 4 is dominated by trial 14: trial 14 is at least as good on every objective and strictly better on answer_correctness, faithfulness, hallucination_rate, p95_latency_ms, cost_per_query."
+     },
+     "9": {
+      "trial_id": 9,
+      "dominated_by": 14,
+      "better_on": [
+       "answer_correctness",
+       "faithfulness"
+      ],
+      "text": "Trial 9 is dominated by trial 14: trial 14 is at least as good on every objective and strictly better on answer_correctness, faithfulness, hallucination_rate, p95_latency_ms, cost_per_query."
+     },
+     "5": {
+      "trial_id": 5,
+      "dominated_by": 29,
+      "better_on": [
+       "answer_correctness",
+       "faithfulness"
+      ],
+      "text": "Trial 5 is dominated by trial 29: trial 29 is at least as good on every objective and strictly better on answer_correctness, faithfulness, hallucination_rate, p95_latency_ms, cost_per_query."
+     },
+     "10": {
+      "trial_id": 10,
+      "dominated_by": 23,
+      "better_on": [
+       "answer_correctness",
+       "faithfulness"
+      ],
+      "text": "Trial 10 is dominated by trial 23: trial 23 is at least as good on every objective and strictly better on answer_correctness, faithfulness, hallucination_rate, p95_latency_ms, cost_per_query."
+     }
+    },
+    "explanation": "There is a trade-off among answer_correctness, faithfulness, hallucination_rate, p95_latency_ms and cost_per_query in the sampled trials: 23 of 40 feasible trials are non-dominated, forming 23 distinct trade-off points (best answer_correctness: trial 29; best faithfulness: trial 18; best hallucination_rate: trial 3; best p95_latency_ms: trial 23; best cost_per_query: trial 14). Trial 23 lies closest to the ideal point in normalized objective space (the 'knee'): the most balanced choice under the study's objective bounds.",
+    "warnings": [
+     "5 objectives: step-by-step marginal trade-offs are given only for two objectives, and with this many objectives most trials tend to be non-dominated."
+    ],
+    "caveats": [
+     "The front is built from the sampled trials only; configurations that were never tried cannot appear on it, so the true trade-off curve may be better.",
+     "The knee point depends on the objective bounds in the study definition (min-max normalization) - it encodes a preference, not a property of the system."
+    ],
+    "meta": {
+     "study_id": "a8b7f47a-92e5-42dc-96e1-140f4cf7adbd",
+     "kind": "tradeoffs",
+     "target": "score",
+     "seed": 0,
+     "min_samples": 30,
+     "sampling": "adaptive",
+     "data_scope": "train-partition trials only",
+     "n_trials_total": 40,
+     "fingerprint": "64760a5dce5b3f23843432dfd429e15d80a1a663ffcf42cf92d0e0055686433a"
+    }
+   },
+   "recommendations": {
+    "target": "score",
+    "n_trials": 40,
+    "n_failed_trials": 0,
+    "insufficient_data": false,
+    "recommendations": [
+     {
+      "id": "e618947c1315",
+      "kind": "best_configuration",
+      "title": "Trial 34 scored best on the train partition",
+      "statement": "Trial 34 had the best score among 40 feasible trials (0.891). The next best were trial 35 (0.890), trial 30 (0.887), trial 37 (0.886). The baseline scored 0.625 on the same train partition. Its configuration differs from the baseline in abstention_threshold (0.0 -> 0.75), bm25_weight (0.5 -> 0.65), chunk_size (1000 -> 1200), max_output_tokens (256 -> 320), retrieval_strategy (dense -> hybrid), system_prompt_version (v1 -> v2), temperature (0.2 -> 0.0), top_k (5 -> 6); these differences are not isolated from each other.",
+      "suggested_action": "Validate this configuration on the validation set and, once, on a fresh holdout before adopting it; its train score is the maximum over all trials and therefore optimistically biased.",
+      "confidence": "medium",
+      "evidence": {
+       "supporting_trial_ids": [
+        34
+       ],
+       "comparison_trial_ids": [
+        35,
+        30
+       ],
+       "n_supporting": 1,
+       "n_comparison": 3,
+       "truncated": false,
+       "param": null,
+       "param_b": null,
+       "params": [],
+       "level": null,
+       "metric": "score",
+       "statistic": "best score among feasible trials",
+       "effect": 0.0018659656919201018,
+       "ci": null,
+       "p_value": null
+      },
+      "caveats": [
+       "Selected as the maximum over many trials (winner's curse): the train score overstates what to expect on new data.",
+       "Association only: this describes which sampled trial scored highest, not why."
+      ],
+      "causal_claim": false
+     },
+     {
+      "id": "50c092ffa8d1",
+      "kind": "tradeoff",
+      "title": "The sampled trials show a trade-off between objectives",
+      "statement": "There is a trade-off among answer_correctness, faithfulness, hallucination_rate, p95_latency_ms and cost_per_query in the sampled trials: 23 of 40 feasible trials are non-dominated, forming 23 distinct trade-off points (best answer_correctness: trial 29; best faithfulness: trial 18; best hallucination_rate: trial 3; best p95_latency_ms: trial 23; best cost_per_query: trial 14). Trial 23 lies closest to the ideal point in normalized objective space (the 'knee'): the most balanced choice under the study's objective bounds. The knee trial 23 had answer_correctness=0.7703, faithfulness=0.9814, hallucination_rate=0.05747, p95_latency_ms=1634, cost_per_query=0.001772.",
+      "suggested_action": "Choose among the front points according to the relative importance of the objectives, then validate the chosen configuration on held-out data.",
+      "confidence": "medium",
+      "evidence": {
+       "supporting_trial_ids": [
+        23,
+        29
+       ],
+       "comparison_trial_ids": [
+        11,
+        32
+       ],
+       "n_supporting": 5,
+       "n_comparison": 18,
+       "truncated": false,
+       "param": null,
+       "param_b": null,
+       "params": [],
+       "level": null,
+       "metric": null,
+       "statistic": "non-dominated feasible trials (Pareto front)",
+       "effect": null,
+       "ci": null,
+       "p_value": null
+      },
+      "caveats": [
+       "The front is built from the sampled trials only; configurations that were never tried cannot appear on it, so the true trade-off curve may be better.",
+       "The knee point depends on the objective bounds in the study definition (min-max normalization) - it encodes a preference, not a property of the system."
+      ],
+      "causal_claim": false
+     }
+    ],
+    "warnings": [
+     "Trials came from an adaptive optimizer: associations describe the region it explored, not the whole search space."
+    ],
+    "disclaimer": "Recommendations summarize associations observed in train-partition trials. They are hypotheses to test in a follow-up study, not causal claims, and none of them has been validated on holdout data.",
+    "data_scope": "train-partition trials only",
+    "uses_holdout": false,
+    "sampling": "adaptive",
+    "meta": {
+     "study_id": "a8b7f47a-92e5-42dc-96e1-140f4cf7adbd",
+     "kind": "recommendations",
+     "target": "score",
+     "seed": 0,
+     "min_samples": 30,
+     "sampling": "adaptive",
+     "data_scope": "train-partition trials only",
+     "n_trials_total": 40,
+     "fingerprint": "a5fc9bcb1f13a86d6d5ce705e584fb4e0aaebac11b5889592633ee5cd0b6f223"
+    }
+   }
+  },
+  "analysis_ids": {
+   "importance": "85828004-390a-4520-89eb-5810da7d6fbc",
+   "sensitivity": "32240d3a-d3be-4c75-9584-e534db497ee0",
+   "correlations": "1531b513-6dcc-4b9c-a883-87c16c10518b",
+   "interactions": "6d69605b-d7f5-4a69-86c1-d2d854533c94",
+   "tradeoffs": "a08a080f-266a-405c-9455-6ac78a039fa1",
+   "recommendations": "bc2b483b-383a-4f60-9667-9cef0049d568"
+  },
+  "data_scopes": {
+   "analytics": "train-partition trials only",
+   "study_report": "includes the study's single final holdout evaluation (if any); never used by the analytics or recommendations"
+  },
+  "limitations": [
+   "Importance, sensitivity, correlation, interaction and trade-off results are associations within the sampled trials, not causal effects.",
+   "Recommendations are hypotheses to test in a follow-up study; none has been validated on holdout data.",
+   "Optimizer-selected scores on train/validation are optimistically biased; only the holdout numbers are unbiased, and they come from a single evaluation.",
+   "Holdout evaluation used n=37 cases; bootstrap confidence intervals treat cases as independent and small differences are not claimed significant.",
+   "Metrics are deterministic lexical heuristics (no LLM judge, no human labels).",
+   "Only one holdout evaluation was made; re-using the holdout for further model selection would invalidate it.",
+   "Trials ran sequentially; parallel/distributed execution is not implemented.",
+   "All numbers are SIMULATED (synthetic corpus, simulated latency and cost); they are not production measurements."
+  ]
+ }
+}

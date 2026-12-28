@@ -1,0 +1,36 @@
+{
+ "valid": true,
+ "errors": [],
+ "warnings": [],
+ "dimensions": 2,
+ "reindex_parameters": [],
+ "estimated_grid_size": 12,
+ "grid_note": null,
+ "parameters": [
+  {
+   "id": "top_k",
+   "type": "int",
+   "low": 3.0,
+   "high": 8.0,
+   "step": 1.0,
+   "choices": null,
+   "requires_reindex": false,
+   "depends_on": {}
+  },
+  {
+   "id": "retrieval_strategy",
+   "type": "categorical",
+   "low": null,
+   "high": null,
+   "step": null,
+   "choices": [
+    "dense",
+    "sparse",
+    "hybrid",
+    "multi_query"
+   ],
+   "requires_reindex": false,
+   "depends_on": {}
+  }
+ ]
+}

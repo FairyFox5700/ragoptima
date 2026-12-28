@@ -1,0 +1,6 @@
+{
+ "error": {
+  "code": "unauthorized",
+  "message": "missing credentials (X-API-Key or Bearer token)"
+ }
+}

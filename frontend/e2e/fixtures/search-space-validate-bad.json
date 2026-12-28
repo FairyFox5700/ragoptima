@@ -1,0 +1,12 @@
+{
+ "valid": false,
+ "errors": [
+  "ghost: unknown parameter"
+ ],
+ "warnings": [],
+ "dimensions": 1,
+ "reindex_parameters": [],
+ "estimated_grid_size": null,
+ "grid_note": null,
+ "parameters": []
+}

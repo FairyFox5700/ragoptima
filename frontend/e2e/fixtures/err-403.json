@@ -1,0 +1,6 @@
+{
+ "error": {
+  "code": "forbidden",
+  "message": "role 'viewer' lacks permission 'run'"
+ }
+}

@@ -1,0 +1,6 @@
+{
+ "error": {
+  "code": "validation_error",
+  "message": "body.name: String should have at least 1 character"
+ }
+}

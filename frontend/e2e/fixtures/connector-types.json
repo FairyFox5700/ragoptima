@@ -1,0 +1,54 @@
+{
+ "items": [
+  {
+   "key": "synthetic",
+   "display_name": "Synthetic legal RAG (simulated)",
+   "description": "Deterministic simulated pipeline used by the demo. All outputs are SIMULATED.",
+   "native": true,
+   "configurable_via_api": false,
+   "extra": null,
+   "available": true,
+   "unavailable_reason": null,
+   "registered_factories": []
+  },
+  {
+   "key": "blackbox_http",
+   "display_name": "Black-box HTTP API",
+   "description": "Any HTTP RAG endpoint described by a declarative request/response mapping (no code). SSRF-protected, with timeouts, retries and size limits.",
+   "native": true,
+   "configurable_via_api": true,
+   "extra": null,
+   "available": true,
+   "unavailable_reason": null,
+   "registered_factories": []
+  },
+  {
+   "key": "langchain",
+   "display_name": "LangChain pipeline (optional extra)",
+   "description": "Wraps an operator-registered factory that returns a LangChain Runnable.",
+   "native": false,
+   "configurable_via_api": true,
+   "extra": "langchain",
+   "available": false,
+   "unavailable_reason": "optional package 'langchain_core' is not installed: pip install 'ragoptima[langchain]'",
+   "registered_factories": []
+  },
+  {
+   "key": "llamaindex",
+   "display_name": "LlamaIndex query engine (optional extra)",
+   "description": "Wraps an operator-registered factory that returns a LlamaIndex query engine.",
+   "native": false,
+   "configurable_via_api": true,
+   "extra": "llamaindex",
+   "available": false,
+   "unavailable_reason": "optional package 'llama_index.core' is not installed: pip install 'ragoptima[llamaindex]'",
+   "registered_factories": []
+  }
+ ],
+ "egress_policy": {
+  "allow_private_networks": true,
+  "allow_insecure_http": true,
+  "allow_list_active": false
+ },
+ "note": "Egress policy is server configuration; a connector definition cannot loosen it."
+}

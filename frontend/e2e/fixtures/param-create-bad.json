@@ -1,0 +1,6 @@
+{
+ "error": {
+  "code": "invalid_parameter",
+  "message": "display_name: Field required; category: Field required; type: Field required; default: Field required"
+ }
+}

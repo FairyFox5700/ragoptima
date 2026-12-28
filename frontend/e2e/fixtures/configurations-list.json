@@ -1,0 +1,37 @@
+{
+ "total": 1,
+ "limit": 50,
+ "offset": 0,
+ "sort": "created_at",
+ "order": "asc",
+ "items": [
+  {
+   "config_id": "4a6a14f4-7994-456d-8de3-bf533852a67b",
+   "version": 1,
+   "hash": "87173a5f8248e84c43e614f80091b74be85fc32cb8cc7e6e643ce34d9f2be73d",
+   "parent_id": null,
+   "description": "fx",
+   "values": {
+    "chunk_size": 800,
+    "chunk_overlap": 100,
+    "chunking_strategy": "fixed",
+    "embedding_model": "sim-embed-small",
+    "retrieval_strategy": "dense",
+    "top_k": 6,
+    "bm25_weight": 0.5,
+    "reranker_enabled": false,
+    "reranker_candidate_pool": 20,
+    "temperature": 0.2,
+    "max_output_tokens": 256,
+    "system_prompt_version": "v1",
+    "abstention_threshold": 0.0
+   },
+   "created_at": "2026-12-28T01:42:29.935096",
+   "name": "baseline-v1",
+   "application_id": null,
+   "tags": [
+    "fx"
+   ]
+  }
+ ]
+}

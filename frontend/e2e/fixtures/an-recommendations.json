@@ -1,0 +1,199 @@
+{
+ "analysis_id": "bc2b483b-383a-4f60-9667-9cef0049d568",
+ "study_id": "a8b7f47a-92e5-42dc-96e1-140f4cf7adbd",
+ "kind": "recommendations",
+ "cached": false,
+ "created_at": "2026-12-28T01:43:13.448422",
+ "params": {
+  "target": "score",
+  "min_samples": 30,
+  "seed": 0
+ },
+ "result": {
+  "target": "score",
+  "n_trials": 40,
+  "n_failed_trials": 0,
+  "insufficient_data": false,
+  "recommendations": [
+   {
+    "id": "e618947c1315",
+    "kind": "best_configuration",
+    "title": "Trial 34 scored best on the train partition",
+    "statement": "Trial 34 had the best score among 40 feasible trials (0.891). The next best were trial 35 (0.890), trial 30 (0.887), trial 37 (0.886). The baseline scored 0.625 on the same train partition. Its configuration differs from the baseline in abstention_threshold (0.0 -> 0.75), bm25_weight (0.5 -> 0.65), chunk_size (1000 -> 1200), max_output_tokens (256 -> 320), retrieval_strategy (dense -> hybrid), system_prompt_version (v1 -> v2), temperature (0.2 -> 0.0), top_k (5 -> 6); these differences are not isolated from each other.",
+    "suggested_action": "Validate this configuration on the validation set and, once, on a fresh holdout before adopting it; its train score is the maximum over all trials and therefore optimistically biased.",
+    "confidence": "medium",
+    "evidence": {
+     "supporting_trial_ids": [
+      34
+     ],
+     "comparison_trial_ids": [
+      35,
+      30,
+      37
+     ],
+     "n_supporting": 1,
+     "n_comparison": 3,
+     "truncated": false,
+     "param": null,
+     "param_b": null,
+     "params": [],
+     "level": null,
+     "metric": "score",
+     "statistic": "best score among feasible trials",
+     "effect": 0.0018659656919201018,
+     "ci": null,
+     "p_value": null
+    },
+    "caveats": [
+     "Selected as the maximum over many trials (winner's curse): the train score overstates what to expect on new data.",
+     "Association only: this describes which sampled trial scored highest, not why."
+    ],
+    "causal_claim": false
+   },
+   {
+    "id": "50c092ffa8d1",
+    "kind": "tradeoff",
+    "title": "The sampled trials show a trade-off between objectives",
+    "statement": "There is a trade-off among answer_correctness, faithfulness, hallucination_rate, p95_latency_ms and cost_per_query in the sampled trials: 23 of 40 feasible trials are non-dominated, forming 23 distinct trade-off points (best answer_correctness: trial 29; best faithfulness: trial 18; best hallucination_rate: trial 3; best p95_latency_ms: trial 23; best cost_per_query: trial 14). Trial 23 lies closest to the ideal point in normalized objective space (the 'knee'): the most balanced choice under the study's objective bounds. The knee trial 23 had answer_correctness=0.7703, faithfulness=0.9814, hallucination_rate=0.05747, p95_latency_ms=1634, cost_per_query=0.001772.",
+    "suggested_action": "Choose among the front points according to the relative importance of the objectives, then validate the chosen configuration on held-out data.",
+    "confidence": "medium",
+    "evidence": {
+     "supporting_trial_ids": [
+      23,
+      29,
+      18,
+      3,
+      14
+     ],
+     "comparison_trial_ids": [
+      11,
+      32,
+      26,
+      7,
+      33
+     ],
+     "n_supporting": 5,
+     "n_comparison": 18,
+     "truncated": false,
+     "param": null,
+     "param_b": null,
+     "params": [],
+     "level": null,
+     "metric": null,
+     "statistic": "non-dominated feasible trials (Pareto front)",
+     "effect": null,
+     "ci": null,
+     "p_value": null
+    },
+    "caveats": [
+     "The front is built from the sampled trials only; configurations that were never tried cannot appear on it, so the true trade-off curve may be better.",
+     "The knee point depends on the objective bounds in the study definition (min-max normalization) - it encodes a preference, not a property of the system.",
+     "Differences between front points are observed on the train partition and are not causal explanations; validate any choice on held-out data."
+    ],
+    "causal_claim": false
+   },
+   {
+    "id": "95c43ee6798e",
+    "kind": "numeric_trend",
+    "title": "Smaller temperature was associated with lower score",
+    "statement": "Trials with smaller temperature tended to have lower score (Spearman rho=-0.51, 95% CI [-0.72, -0.22], n=40). The best-scoring range (0, n=14, mean 0.838) is compared with [0.3, 0.6] (n=8, mean 0.752).",
+    "suggested_action": "Consider concentrating a follow-up search on 0 for temperature, and check whether the association persists outside the sampled range.",
+    "confidence": "medium",
+    "evidence": {
+     "supporting_trial_ids": [
+      3,
+      18,
+      19,
+      20,
+      21
+     ],
+     "comparison_trial_ids": [
+      0,
+      5,
+      7,
+      10,
+      12
+     ],
+     "n_supporting": 14,
+     "n_comparison": 8,
+     "truncated": false,
+     "param": "temperature",
+     "param_b": null,
+     "params": [],
+     "level": "0",
+     "metric": "score",
+     "statistic": "Spearman rank correlation (value vs target)",
+     "effect": -0.5123500172324851,
+     "ci": [
+      -0.7204697458446648,
+      -0.21956693940715422
+     ],
+     "p_value": 0.006619253309414104
+    },
+    "caveats": [
+     "This is an association within the sampled train trials, not causal evidence: other parameters also varied between trials.",
+     "Trials came from an adaptive optimizer (TPE/NSGA-II), which samples non-uniformly near promising regions; the association describes that region."
+    ],
+    "causal_claim": false
+   },
+   {
+    "id": "01d2d954045f",
+    "kind": "no_detectable_effect",
+    "title": "No association with score detected for 3 parameter(s)",
+    "statement": "No association with score could be detected for reranker_enabled, chunking_strategy, chunk_overlap: each explained under 2% of target variance and was not distinguishable from noise after multiple-comparison correction (n=40 trials).",
+    "suggested_action": "Consider holding these parameters at their baseline values in a follow-up study to shrink the search space.",
+    "confidence": "low",
+    "evidence": {
+     "supporting_trial_ids": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ],
+     "comparison_trial_ids": [],
+     "n_supporting": 40,
+     "n_comparison": 0,
+     "truncated": true,
+     "param": null,
+     "param_b": null,
+     "params": [
+      "reranker_enabled",
+      "chunking_strategy",
+      "chunk_overlap"
+     ],
+     "level": null,
+     "metric": "score",
+     "statistic": "bias-corrected variance explained (omega^2) and Holm-adjusted permutation p-value",
+     "effect": null,
+     "ci": null,
+     "p_value": null
+    },
+    "caveats": [
+     "This is an association within the sampled train trials, not causal evidence: other parameters also varied between trials.",
+     "Trials came from an adaptive optimizer (TPE/NSGA-II), which samples non-uniformly near promising regions; the association describes that region.",
+     "Absence of a detected association is not evidence of absence: weak effects, effects confined to ranges that were not sampled, or interactions can remain hidden."
+    ],
+    "causal_claim": false
+   }
+  ],
+  "warnings": [
+   "Trials came from an adaptive optimizer: associations describe the region it explored, not the whole search space."
+  ],
+  "disclaimer": "Recommendations summarize associations observed in train-partition trials. They are hypotheses to test in a follow-up study, not causal claims, and none of them has been validated on holdout data.",
+  "data_scope": "train-partition trials only",
+  "uses_holdout": false,
+  "sampling": "adaptive",
+  "meta": {
+   "study_id": "a8b7f47a-92e5-42dc-96e1-140f4cf7adbd",
+   "kind": "recommendations",
+   "target": "score",
+   "seed": 0,
+   "min_samples": 30,
+   "sampling": "adaptive",
+   "data_scope": "train-partition trials only",
+   "n_trials_total": 40,
+   "fingerprint": "a5fc9bcb1f13a86d6d5ce705e584fb4e0aaebac11b5889592633ee5cd0b6f223"
+  }
+ }
+}

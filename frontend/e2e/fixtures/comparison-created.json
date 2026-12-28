@@ -1,0 +1,330 @@
+{
+ "comparison_id": "580343fa-2efe-4ec8-8df1-99cbd15ca8a5",
+ "study_id": "a8b7f47a-92e5-42dc-96e1-140f4cf7adbd",
+ "cached": false,
+ "created_at": "2026-12-28T01:43:21.777643",
+ "params": {
+  "seed": 0,
+  "min_pairs": 20,
+  "confidence": 0.95,
+  "by_category": false,
+  "regression": null
+ },
+ "baseline_evaluation_id": "611b2051-6ed6-408d-abfd-758c8647be9a",
+ "candidate_evaluation_id": "b4d1d6d7-bd80-4743-bf96-626403666c43",
+ "baseline_config_id": "55535c5d-e970-4f83-a787-391f8fdace68",
+ "candidate_config_id": "06d8142e-8017-4d3d-a8f7-4ae8275385e2",
+ "partition": "holdout",
+ "config_diff": {
+  "abstention_threshold": {
+   "baseline": 0.75,
+   "candidate": 0.0
+  },
+  "bm25_weight": {
+   "baseline": 0.6,
+   "candidate": 0.5
+  },
+  "chunk_size": {
+   "baseline": 1100,
+   "candidate": 1000
+  },
+  "max_output_tokens": {
+   "baseline": 320,
+   "candidate": 256
+  },
+  "retrieval_strategy": {
+   "baseline": "hybrid",
+   "candidate": "dense"
+  },
+  "system_prompt_version": {
+   "baseline": "v2",
+   "candidate": "v1"
+  },
+  "temperature": {
+   "baseline": 0.0,
+   "candidate": 0.2
+  },
+  "top_k": {
+   "baseline": 4,
+   "candidate": 5
+  }
+ },
+ "n_paired": 37,
+ "n_unpaired_baseline": 0,
+ "n_unpaired_candidate": 0,
+ "seed": 0,
+ "confidence_level": 0.95,
+ "metrics": {
+  "error_rate": {
+   "metric": "error_rate",
+   "baseline": 0.0,
+   "candidate": 0.0,
+   "delta": 0.0,
+   "ci_low": 0.0,
+   "ci_high": 0.0,
+   "n_pairs": 37,
+   "significant": false,
+   "note": "",
+   "confidence_level": 0.95,
+   "p_value": 1.0,
+   "p_adjusted": 1.0,
+   "significant_adjusted": false,
+   "effect_size": null,
+   "outcome": "no_clear_difference"
+  },
+  "recall@k": {
+   "metric": "recall@k",
+   "baseline": 0.9494949494949495,
+   "candidate": 0.6792929292929293,
+   "delta": -0.27020202020202017,
+   "ci_low": -0.4015151515151515,
+   "ci_high": -0.14393939393939395,
+   "n_pairs": 33,
+   "significant": true,
+   "note": "",
+   "confidence_level": 0.95,
+   "p_value": 0.0004997501249375312,
+   "p_adjusted": 0.009495252373813092,
+   "significant_adjusted": true,
+   "effect_size": -0.6922413292539962,
+   "outcome": "worse"
+  },
+  "precision@k": {
+   "metric": "precision@k",
+   "baseline": 0.48232323232323226,
+   "candidate": 0.22525252525252526,
+   "delta": -0.25707070707070706,
+   "ci_low": -0.34849747474747467,
+   "ci_high": -0.17523989898989903,
+   "n_pairs": 33,
+   "significant": true,
+   "note": "",
+   "confidence_level": 0.95,
+   "p_value": 0.0004997501249375312,
+   "p_adjusted": 0.009495252373813092,
+   "significant_adjusted": true,
+   "effect_size": -1.0100652862647337,
+   "outcome": "worse"
+  },
+  "mrr": {
+   "metric": "mrr",
+   "baseline": 1.0,
+   "candidate": 0.5510101010101011,
+   "delta": -0.448989898989899,
+   "ci_low": -0.5843560606060606,
+   "ci_high": -0.3090782828282829,
+   "n_pairs": 33,
+   "significant": true,
+   "note": "",
+   "confidence_level": 0.95,
+   "p_value": 0.0004997501249375312,
+   "p_adjusted": 0.009495252373813092,
+   "significant_adjusted": true,
+   "effect_size": -1.038392029745923,
+   "outcome": "worse"
+  },
+  "ndcg@k": {
+   "metric": "ndcg@k",
+   "baseline": 0.969051343262818,
+   "candidate": 0.5455647530772565,
+   "delta": -0.42348659018556145,
+   "ci_low": -0.5484389447582881,
+   "ci_high": -0.2998739857713206,
+   "n_pairs": 33,
+   "significant": true,
+   "note": "",
+   "confidence_level": 0.95,
+   "p_value": 0.0004997501249375312,
+   "p_adjusted": 0.009495252373813092,
+   "significant_adjusted": true,
+   "effect_size": -1.1300286707634393,
+   "outcome": "worse"
+  },
+  "hit_rate@k": {
+   "metric": "hit_rate@k",
+   "baseline": 1.0,
+   "candidate": 0.7878787878787878,
+   "delta": -0.21212121212121213,
+   "ci_low": -0.36363636363636365,
+   "ci_high": -0.09090909090909091,
+   "n_pairs": 33,
+   "significant": true,
+   "note": "",
+   "confidence_level": 0.95,
+   "p_value": 0.002,
+   "p_adjusted": 0.016,
+   "significant_adjusted": true,
+   "effect_size": -0.5109523080212683,
+   "outcome": "worse"
+  }
+ },
+ "aggregate_delta": {
+  "abstention_accuracy": {
+   "baseline": 0.8648648648648649,
+   "candidate": 0.8918918918918919,
+   "delta": 0.027027027027026973
+  },
+  "answer_correctness": {
+   "baseline": 0.8384009009009009,
+   "candidate": 0.570382882882883,
+   "delta": -0.26801801801801795
+  },
+  "answer_relevance": {
+   "baseline": 0.7161609224109224,
+   "candidate": 0.5076048530593985,
+   "delta": -0.20855606935152393
+  },
+  "avg_input_tokens": {
+   "baseline": 5918.648648648648,
+   "candidate": 3725.5405405405404,
+   "delta": -2193.108108108108
+  },
+  "avg_latency_ms": {
+   "baseline": 1732.9268939768265,
+   "candidate": 1495.7374071515135,
+   "delta": -237.189486825313
+  },
+  "avg_output_tokens": {
+   "baseline": 152.45945945945945,
+   "candidate": 175.0810810810811,
+   "delta": 22.621621621621642
+  }
+ },
+ "regression": {
+  "has_regressions": true,
+  "has_critical": true,
+  "insufficient_data": false,
+  "findings": [
+   {
+    "metric": "answer_correctness",
+    "scope": "overall",
+    "status": "confirmed",
+    "severity": "critical",
+    "baseline": 0.8384009009009009,
+    "candidate": 0.570382882882883,
+    "worse_by": 0.26801801801801795,
+    "tolerance": 0.02,
+    "ci": [
+     0.0923423423423424,
+     0.42573198198198214
+    ],
+    "n": 37,
+    "reason": "dropped by 0.268 (32%), beyond the tolerated 0.02; 95% bootstrap CI of the loss [0.0923, 0.426]"
+   },
+   {
+    "metric": "recall@k",
+    "scope": "overall",
+    "status": "confirmed",
+    "severity": "critical",
+    "baseline": 0.9494949494949495,
+    "candidate": 0.6792929292929293,
+    "worse_by": 0.2702020202020202,
+    "tolerance": 0.02,
+    "ci": [
+     0.1515151515151515,
+     0.404040404040404
+    ],
+    "n": 33,
+    "reason": "dropped by 0.27 (28%), beyond the tolerated 0.02; 95% bootstrap CI of the loss [0.152, 0.404]"
+   },
+   {
+    "metric": "faithfulness",
+    "scope": "overall",
+    "status": "insufficient_data",
+    "severity": "critical",
+    "baseline": 0.9940476190476192,
+    "candidate": 0.9863365800865801,
+    "worse_by": 0.007711038961039085,
+    "tolerance": null,
+    "ci": null,
+    "n": 28,
+    "reason": "only 28 paired cases (< 30): not enough data to judge"
+   }
+  ],
+  "slice_findings": [],
+  "improvements": [
+   "p95_latency_ms"
+  ],
+  "not_checked": [],
+  "notes": [],
+  "n_paired": 37,
+  "summary": "Regressions: answer_correctness: dropped by 0.268 (32%), beyond the tolerated 0.02; 95% bootstrap CI of the loss [0.0923, 0.426] [confirmed]; recall@k: dropped by 0.27 (28%), beyond the tolerated 0.02; 95% bootstrap CI of the loss [0.152, 0.404] [confirmed]; hallucination_rate: increased by 0.216 (800%), beyond the tolerated 0.02; 95% bootstrap CI of the loss [0.0811, 0.378] [confirmed].",
+  "config": {
+   "rules": [
+    {
+     "metric": "answer_correctness",
+     "direction": "higher_is_better",
+     "max_abs_change": 0.02,
+     "max_rel_change": null,
+     "absolute_limit": null,
+     "severity": "critical"
+    },
+    {
+     "metric": "recall@k",
+     "direction": "higher_is_better",
+     "max_abs_change": 0.02,
+     "max_rel_change": null,
+     "absolute_limit": null,
+     "severity": "critical"
+    },
+    {
+     "metric": "faithfulness",
+     "direction": "higher_is_better",
+     "max_abs_change": 0.02,
+     "max_rel_change": null,
+     "absolute_limit": null,
+     "severity": "critical"
+    },
+    {
+     "metric": "citation_accuracy",
+     "direction": "higher_is_better",
+     "max_abs_change": 0.02,
+     "max_rel_change": null,
+     "absolute_limit": null,
+     "severity": "critical"
+    },
+    {
+     "metric": "hallucination_rate",
+     "direction": "lower_is_better",
+     "max_abs_change": 0.02,
+     "max_rel_change": null,
+     "absolute_limit": null,
+     "severity": "critical"
+    },
+    {
+     "metric": "p95_latency_ms",
+     "direction": "lower_is_better",
+     "max_abs_change": null,
+     "max_rel_change": 0.25,
+     "absolute_limit": null,
+     "severity": "critical"
+    },
+    {
+     "metric": "cost_per_query",
+     "direction": "lower_is_better",
+     "max_abs_change": null,
+     "max_rel_change": 0.25,
+     "absolute_limit": null,
+     "severity": "critical"
+    }
+   ],
+   "min_samples": 30,
+   "confidence": 0.95,
+   "n_bootstrap": 1000,
+   "fail_on": "suspected",
+   "check_slices": false,
+   "slices_affect_verdict": false,
+   "min_group_size": 10
+  }
+ },
+ "confidence": "medium",
+ "summary": "Paired comparison on 37 holdout cases (95% bootstrap CIs, Holm-adjusted). Clearly better: cost, input_tokens, total_tokens, latency_ms. Clearly worse: recall@k, precision@k, mrr, ndcg@k, hit_rate@k, context_precision, context_recall, answer_correctness, answer_relevance, citation_accuracy. Regressions: answer_correctness: dropped by 0.268 (32%), beyond the tolerated 0.02; 95% bootstrap CI of the loss [0.0923, 0.426] [confirmed]; recall@k: dropped by 0.27 (28%), beyond the tolerated 0.02; 95% bootstrap CI of the loss [0.152, 0.404] [confirmed]; hallucination_rate: increased by 0.216 (800%), beyond the tolerated 0.02; 95% bootstrap CI of the loss [0.0811, 0.378] [confirmed].",
+ "warnings": [
+  "Holdout evaluations: this comparison is a descriptive read of results that already exist; no new holdout evaluation was run and none may be used to revisit model selection."
+ ],
+ "caveats": [
+  "Cases are treated as independent; correlated cases make the intervals too narrow.",
+  "Intervals describe this case set only and ignore selection bias if either configuration was chosen by an optimizer on related data.",
+  "A comparison is descriptive; it does not establish why the configurations differ."
+ ]
+}

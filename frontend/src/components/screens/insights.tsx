@@ -8,7 +8,8 @@ import { Field, Select } from "@/components/ui/form";
 import { Table, TableWrap, Td, Th } from "@/components/ui/table";
 import { ChartFrame, CHART_COLORS } from "@/components/charts/chart-frame";
 import { StudyScope } from "@/components/study/study-scope";
-import { Callout, EmptyState, ErrorState, LoadingState, NotSupported } from "@/components/state";
+import { BackendImportance } from "@/components/analysis/backend-analytics";
+import { Callout, EmptyState, ErrorState, LoadingState } from "@/components/state";
 import { useAllTrials, useParameters } from "@/lib/api/hooks";
 import type { Parameter, Study, Trial } from "@/lib/api/schemas";
 import { analyzeParameters, availableTargets, SCORE_TARGET, targetValue, type ParamInsight } from "@/lib/insights";
@@ -76,10 +77,6 @@ function Body({ study }: { study: Study }) {
 
   return (
     <div className="grid gap-6">
-      <Callout tone="warning" title="Descriptive, not causal">
-        Computed in your browser from the {done} completed trials returned by the backend. Optimizers sample adaptively and parameters interact, so these are associations only. The backend has no importance/sensitivity module yet.
-      </Callout>
-
       <Card>
         <CardContent className="grid gap-4 pt-4 sm:grid-cols-2">
           <Field id="ins-target" label="Analyse against" hint="Correlation direction follows the metric: for “lower is better” metrics, a negative value is good.">
@@ -107,6 +104,11 @@ function Body({ study }: { study: Study }) {
           </Field>
         </CardContent>
       </Card>
+
+      <BackendImportance studyId={study.id} target={target === SCORE_TARGET ? "score" : target} />
+      <Callout tone="warning" title="Descriptive, not causal">
+        The views below are computed in your browser from the {done} completed trials returned by the backend; the model-based analysis above is computed by the backend. Optimizers sample adaptively and parameters interact, so both are associations only.
+      </Callout>
 
       <ChartFrame
         title={`Rank correlation with ${tname}`}
@@ -183,7 +185,6 @@ function Body({ study }: { study: Study }) {
         </p>
       ) : null}
 
-      <NotSupported id="ins-importance" label="Model-based importance (fANOVA / SHAP)" reason="The backend serves GET /api/optimization/{id}/parameter-importance (see docs/ANALYTICS.md), but this screen is not wired to it yet. Only the descriptive statistics above are shown." />
     </div>
   );
 }
