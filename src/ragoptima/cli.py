@@ -57,7 +57,8 @@ def cmd_demo(args: argparse.Namespace) -> int:
     spec = build_spec(
         algorithm=Algorithm(args.algorithm), mode=args.mode, search_space=_space_from_args(args),
         max_trials=args.trials, max_seconds=args.max_seconds, max_cost=args.max_cost,
-        patience=args.patience, seed=args.seed)
+        patience=args.patience, seed=args.seed,
+        max_consecutive_failures=args.max_failures)
 
     print("=" * 78)
     print("RAGOptima demo - legal document RAG optimization")
@@ -141,6 +142,70 @@ def cmd_demo(args: argparse.Namespace) -> int:
     return 0
 
 
+def _print_analysis(kind: str, result: dict[str, Any]) -> None:
+    print(f"\n== {kind} ==")
+    for w in result.get("warnings", []):
+        print(f"  warning: {w}")
+    if kind == "importance":
+        for p in result["parameters"]:
+            print(f"  #{p['rank']:<2} {p['param']:<26} variance explained {p['effect']:6.1%}  "
+                  f"perm {p['permutation_importance'] or 0:5.2f}  p_adj={p['p_adjusted']:.3f}  "
+                  f"confidence={p['confidence']}")
+    elif kind == "recommendations":
+        for r in result["recommendations"]:
+            ev = r["evidence"]
+            print(f"  [{r['confidence']:<6}] {r['kind']}: {r['title']}")
+            print(f"           {r['statement']}")
+            print(f"           supporting trials: {ev['supporting_trial_ids'][:8]}"
+                  f"{' ...' if ev['n_supporting'] > 8 else ''}  (n={ev['n_supporting']})")
+        print(f"  {result['disclaimer']}")
+    elif kind == "tradeoffs":
+        print(f"  {result['explanation'] or 'insufficient data'}")
+    elif kind == "interactions":
+        for p in result["pairs"][:5]:
+            print(f"  {p['param_a']} x {p['param_b']}: share {p['interaction_share']:.1%} "
+                  f"p_adj={p['p_adjusted']:.3f} confidence={p['confidence']}")
+    elif kind == "correlations":
+        for t in result["tradeoffs"][:5]:
+            print(f"  {t}")
+        for c in [c for c in result["param_metric"] if c["significant"]][:8]:
+            print(f"  {c['interpretation']}")
+    elif kind == "sensitivity":
+        for p in result["parameters"][:8]:
+            print(f"  {p['param']:<26} trend={p['trend']:<14} effect range {p['effect_range']:.4f} "
+                  f"best={p['best_level']}")
+
+
+def cmd_analyze(args: argparse.Namespace) -> int:
+    from ragoptima.analytics.study_analytics import ANALYSIS_KINDS
+
+    db_path = Path(args.data_dir) / "ragoptima.db"
+    if not db_path.exists():
+        raise ValueError(f"no database at {db_path}; run `ragoptima demo` first")
+    svc = make_service(default_world(args.world_seed), f"sqlite:///{db_path.as_posix()}",
+                       args.data_dir)
+    study_id = args.study_id
+    if study_id == "latest":
+        studies = svc.repo.list_studies()
+        if not studies:
+            raise ValueError("the database contains no studies")
+        study_id = studies[-1]["id"]
+    kinds = list(ANALYSIS_KINDS) if args.kind == "all" else [args.kind]
+    out: dict[str, Any] = {}
+    print(f"Analytics for study {study_id} (train-partition trials only; associations, not "
+          "causal effects)")
+    try:
+        for kind in kinds:
+            res = svc.analyze(study_id, kind, seed=args.seed)
+            out[kind] = res
+            _print_analysis(kind, res["result"])
+    except KeyError:
+        raise ValueError(f"study {study_id!r} not found") from None
+    if args.json_out:
+        Path(args.json_out).write_text(json.dumps(out, indent=2, default=str))
+    return 0
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
     import uvicorn
 
@@ -185,6 +250,8 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("--max-seconds", type=float, default=None)
     d.add_argument("--max-cost", type=float, default=None)
     d.add_argument("--patience", type=int, default=None)
+    d.add_argument("--max-failures", type=int, default=None,
+                   help="stop after this many consecutive failed trials (circuit breaker)")
     d.add_argument("--seed", type=int, default=0)
     d.add_argument("--world-seed", type=int, default=7)
     d.add_argument("--data-dir", default="./data")
@@ -201,6 +268,16 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--world-seed", type=int, default=7)
     s.add_argument("--api-key", default=None)
     s.set_defaults(func=cmd_serve)
+    a = sub.add_parser("analyze", help="importance/sensitivity/recommendations for a stored study")
+    a.add_argument("study_id", help="study id, or 'latest'")
+    a.add_argument("--kind", default="recommendations",
+                   choices=["all", "importance", "sensitivity", "correlations", "interactions",
+                            "tradeoffs", "recommendations"])
+    a.add_argument("--seed", type=int, default=0)
+    a.add_argument("--world-seed", type=int, default=7)
+    a.add_argument("--data-dir", default="./data")
+    a.add_argument("--json-out", default=None)
+    a.set_defaults(func=cmd_analyze)
     sub.add_parser("params", help="list tunable parameters").set_defaults(func=cmd_params)
     sub.add_parser("algorithms", help="list algorithms").set_defaults(func=cmd_algorithms)
     return p

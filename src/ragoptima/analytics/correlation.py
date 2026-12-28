@@ -13,7 +13,7 @@ A correlation is an association in the sampled trials, never evidence of cause.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Literal
 
 import numpy as np
@@ -79,9 +79,11 @@ def _preferred(direction: int) -> str:
     return "higher" if direction > 0 else "lower"
 
 
-def _metric_columns(table: TrialTable) -> dict[str, np.ndarray]:
+def _metric_columns(table: TrialTable, only: Sequence[str] | None = None) -> dict[str, np.ndarray]:
     cols: dict[str, np.ndarray] = {}
     for name in table.metric_names():
+        if only is not None and name not in only:
+            continue
         v = table.metric_values(name)
         ok = ~np.isnan(v)
         if ok.sum() >= HARD_MIN_TRIALS and np.ptp(v[ok]) > 1e-12:
@@ -92,9 +94,12 @@ def _metric_columns(table: TrialTable) -> dict[str, np.ndarray]:
 
 
 def correlation_analysis(table: TrialTable, seed: int = 0, min_samples: int = DEFAULT_MIN_SAMPLES,
-                         directions: Mapping[str, int] | None = None) -> CorrelationReport:
+                         directions: Mapping[str, int] | None = None,
+                         metrics: Sequence[str] | None = None) -> CorrelationReport:
     """``seed`` is accepted for interface symmetry with the other analyses; every test used here
-    is deterministic."""
+    is deterministic. ``metrics`` restricts the metrics examined (default: all reported ones);
+    restricting it to the metrics you care about keeps the Holm correction from drowning the
+    signal in dozens of irrelevant parameter x metric tests."""
     del seed
     rep = CorrelationReport(target=table.target, n_trials=table.n, min_samples=min_samples)
     if table.n < HARD_MIN_TRIALS:
@@ -106,12 +111,12 @@ def correlation_analysis(table: TrialTable, seed: int = 0, min_samples: int = DE
         rep.warnings.append(f"{table.n} usable trials is below the recommended {min_samples}: "
                             "correlations are unstable and none is marked reliable.")
     dirs = {**PREFERRED_DIRECTION, **(directions or {})}
-    metrics = _metric_columns(table)
+    cols = _metric_columns(table, metrics)
 
     tests: list[ParamMetricCorrelation] = []
     for pid in table.varied_params:
         mask = table.active_mask(pid)
-        for mname, mv in metrics.items():
+        for mname, mv in cols.items():
             ok = mask & ~np.isnan(mv)
             n = int(ok.sum())
             if n < HARD_MIN_TRIALS:
@@ -133,9 +138,9 @@ def correlation_analysis(table: TrialTable, seed: int = 0, min_samples: int = DE
                     param=pid, metric=mname, method="eta", value=float(np.sqrt(eta2)),
                     p_value=p, n=n))
     adj = stats.holm([t.p_value for t in tests])
-    for t, a in zip(tests, adj, strict=True):
-        t.p_adjusted = a
-        t.significant = a < 0.05
+    for t, p_adj in zip(tests, adj, strict=True):
+        t.p_adjusted = p_adj
+        t.significant = p_adj < 0.05
         t.reliable = t.n >= min_samples
         if t.method == "spearman":
             direction = "higher" if t.value > 0 else "lower"
@@ -149,25 +154,27 @@ def correlation_analysis(table: TrialTable, seed: int = 0, min_samples: int = DE
     tests.sort(key=lambda t: (-abs(t.value) if t.significant else 1.0, t.param, t.metric))
     rep.param_metric = tests
 
-    names = list(metrics)
+    names = list(cols)
     for x in range(len(names)):
         for z in range(x + 1, len(names)):
             a, b = names[x], names[z]
-            ok = ~np.isnan(metrics[a]) & ~np.isnan(metrics[b])
-            rho = stats.spearman(metrics[a][ok], metrics[b][ok]) if ok.sum() >= HARD_MIN_TRIALS else None
+            ok = ~np.isnan(cols[a]) & ~np.isnan(cols[b])
+            rho = stats.spearman(cols[a][ok], cols[b][ok]) if ok.sum() >= HARD_MIN_TRIALS else None
             if rho is None:
                 continue
             da, db = dirs.get(a), dirs.get(b)
             trade: bool | None = None
             if da and db:
                 trade = rho * da * db < -TRADEOFF_THRESHOLD
-            rep.metric_metric.append(MetricPair(a=a, b=b, value=rho, n=int(ok.sum()), tradeoff=trade))
-            if trade:
-                direction = "higher" if rho > 0 else "lower"
-                rep.tradeoffs.append(
-                    f"Trials with higher {a} tended to have {direction} {b} (rho={rho:+.2f}, "
-                    f"n={int(ok.sum())}); since {_preferred(da)} {a} and {_preferred(db)} {b} are "
-                    "preferred, improving one went with worsening the other in these trials.")
+                if trade:
+                    direction = "higher" if rho > 0 else "lower"
+                    rep.tradeoffs.append(
+                        f"Trials with higher {a} tended to have {direction} {b} (rho={rho:+.2f}, "
+                        f"n={int(ok.sum())}); since {_preferred(da)} {a} and {_preferred(db)} {b} "
+                        "are preferred, being better on one went with being worse on the other "
+                        "in these trials.")
+            rep.metric_metric.append(MetricPair(a=a, b=b, value=rho, n=int(ok.sum()),
+                                                tradeoff=trade))
 
     numeric = [p for p in table.varied_params if table.kind(p) == "numeric"]
     for x in range(len(numeric)):

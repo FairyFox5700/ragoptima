@@ -54,8 +54,16 @@ flowchart LR
     class F holdout;
 ```
 
+Analytics on a stored study (importance, sensitivity, correlations, interactions, trade-offs,
+grounded non-causal recommendations; `docs/analytics_output_sample.txt` is real output):
+
+```bash
+ragoptima analyze latest --kind all --data-dir ./data      # or a study id; --kind recommendations
+```
+
 Other options: `--algorithm random|grid|tpe|nsga2`, `--mode quality_first|cost_efficiency|balanced`,
-`--max-seconds`, `--max-cost`, `--patience`, `--quiet`. Exit code 0 = improvement found,
+`--max-seconds`, `--max-cost`, `--patience`, `--max-failures` (stop after N consecutive failed
+trials), `--quiet`. Exit code 0 = improvement found,
 2 = no improvement, 1 = invalid arguments.
 
 ```bash
@@ -80,6 +88,14 @@ curl http://127.0.0.1:8000/api/optimization/$ID/comparison
 curl http://127.0.0.1:8000/api/reports/$ID
 curl -X POST http://127.0.0.1:8000/api/optimization/$ID/export \
      -H 'content-type: application/json' -d '{"format":"yaml","approved_by":"your-name"}'
+
+# analytics (train-partition trials only; stored, served from storage when repeated)
+curl http://127.0.0.1:8000/api/optimization/$ID/parameter-importance
+curl http://127.0.0.1:8000/api/optimization/$ID/recommendations
+curl "http://127.0.0.1:8000/api/optimization/$ID/sensitivity?target=cost_per_query"
+curl -X POST http://127.0.0.1:8000/api/reports/$ID/analytics      # full stored report
+curl -X POST http://127.0.0.1:8000/api/comparisons -H 'content-type: application/json' \
+     -d '{"baseline_evaluation_id":"...","candidate_evaluation_id":"...","by_category":true}'
 ```
 
 `/api/optimization/start` is **synchronous** (the request returns when the study is done) and
@@ -89,7 +105,8 @@ and an `"objectives"` object with at least two objectives.
 ## Tests
 
 ```bash
-python -m pytest                                   # full suite (~13 minutes with coverage; integration tests run real studies)
+python -m pytest                                   # full suite (integration tests run real simulated studies; takes minutes)
+python -m pytest tests/test_analytics_*.py tests/test_recommendations.py tests/test_engine_edge_cases.py   # fast analytics/optimizer slices
 python -m pytest tests/test_metrics.py tests/test_config.py   # fast unit slices
 python -m pytest --cov=ragoptima --cov-report=term-missing
 ```
@@ -124,13 +141,26 @@ ARCHITECTURE.md section 8 for details and caveats.
 ```
 src/ragoptima/  adapters/ config/ datasets/ evaluation/ experiments/ optimization/
                 persistence/ analytics/ synthetic/ api/  service.py cli.py demo.py
+docs/           ANALYTICS.md (phases 6-7) + captured demo/analytics outputs
 tests/          one file per TDD slice (see IMPLEMENTATION_PLAN.md)
 ```
+
+## Analytics, recommendations and the optimizer interface (phases 6-7)
+
+See [docs/ANALYTICS.md](docs/ANALYTICS.md): hardened resumable optimizer semantics (duplicate /
+invalid / partial trials, budget guarantees across restarts, single-use holdout), the
+prompt-optimization seam (optional DSPy, honestly unavailable without the extra), parameter
+importance / sensitivity / correlations / interactions with minimum-sample and confidence
+warnings, paired-bootstrap experiment comparison, Pareto trade-off explanations, a grounded
+recommendation engine (every item links to supporting trial ids; no causal claims) and a
+configurable regression detector. Analytics use **train-partition trials only** and never feed
+anything back into the optimizer.
 
 ## Known limitations
 
 Frontend, Celery/Redis workers, parallel trials, pause/resume/cancel endpoints,
-black-box/LangChain/LlamaIndex adapters, LLM-judge evaluators, parameter-importance and
-recommendation modules, RBAC/rate limiting/SSRF protection, Alembic migrations and
-OpenTelemetry are **not implemented**. In the simulation, "small chunks improve context
+black-box/LangChain/LlamaIndex adapters, a DSPy integration (only the seam exists),
+RBAC/rate limiting/SSRF protection, Alembic migrations and
+OpenTelemetry are **not implemented**. Importance/recommendation results are associations, not
+causal effects, and small studies rarely support parameter-level conclusions. In the simulation, "small chunks improve context
 precision" and "hybrid beats dense on recall" do not reproduce (documented in ARCHITECTURE.md).

@@ -9,7 +9,7 @@ from ragoptima.optimization.budget import Budget
 from ragoptima.optimization.engine import Algorithm, TrialRecord
 from ragoptima.optimization.search_space import ParamRange, SearchSpace
 from ragoptima.service import ExportRefused
-from tests.test_service import make_service, spec, world  # noqa: F401  (fixture re-export)
+from tests.test_service import make_service, spec
 
 GRID_SPACE = SearchSpace(parameters={
     "top_k": ParamRange(choices=[3, 5, 8]),

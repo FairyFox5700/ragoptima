@@ -67,6 +67,10 @@ class TradeoffReport(BaseModel):
         "causal explanations; validate any choice on held-out data."])
 
 
+def _join(items: list[str]) -> str:
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
 def _fmt(v: float) -> str:
     return f"{v:.4g}"
 
@@ -135,7 +139,11 @@ def analyze_tradeoffs(table: TrialTable, objectives: ObjectiveSet, max_dominated
     rep.knee_trial_id = table.trial_ids[knee]
 
     m0, m1 = metrics[0], metrics[1]
-    for a, b in zip(rep.front, rep.front[1:], strict=False):
+    if len(metrics) > 2:
+        rep.warnings.append(
+            f"{len(metrics)} objectives: step-by-step marginal trade-offs are given only for two "
+            "objectives, and with this many objectives most trials tend to be non-dominated.")
+    for a, b in zip(rep.front, rep.front[1:], strict=False) if len(metrics) == 2 else []:
         delta = {m: b.values[m] - a.values[m] for m in metrics}
         rate = abs(delta[m0]) / abs(delta[m1]) if abs(delta[m1]) > 1e-12 else None
         rep.steps.append(Step(
@@ -168,7 +176,7 @@ def analyze_tradeoffs(table: TrialTable, objectives: ObjectiveSet, max_dominated
                            "objectives.")
     else:
         rep.explanation = (
-            f"There is a trade-off between {' and '.join(metrics)} in the sampled trials: "
+            f"There is a trade-off among {_join(metrics)} in the sampled trials: "
             f"{len(all_front_rows)} of {len(rows)} feasible trials are non-dominated, forming "
             f"{len(rep.front)} distinct trade-off points ({names}). "
             f"Trial {rep.knee_trial_id} lies closest to the ideal point in normalized objective "

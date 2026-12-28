@@ -254,7 +254,7 @@ def get_prompt_optimizer(name: str, **kwargs: Any) -> PromptOptimizer:
         factory = _REGISTRY[name]
     except KeyError:
         raise KeyError(f"unknown prompt optimizer {name!r}; available: {sorted(_REGISTRY)}") from None
-    return factory(**kwargs)  # type: ignore[call-arg]
+    return factory(**kwargs)
 
 
 def list_prompt_optimizers() -> list[dict[str, Any]]:

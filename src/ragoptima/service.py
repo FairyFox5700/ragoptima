@@ -31,6 +31,8 @@ from ragoptima.analytics.comparison import (
     detect_regressions,
 )
 from ragoptima.analytics.pareto import pareto_front
+from ragoptima.analytics.regression import RegressionConfig, RegressionDetector
+from ragoptima.analytics.study_analytics import StudyAnalytics
 from ragoptima.analytics.verdict import build_verdict
 from ragoptima.config.registry import ConfigurationRegistry, default_registry
 from ragoptima.config.snapshot import ConfigSnapshot, hash_values
@@ -45,6 +47,11 @@ from ragoptima.optimization.engine import (
     create_engine,
 )
 from ragoptima.optimization.objectives import ObjectiveSet
+from ragoptima.optimization.prompt_optimizer import (
+    PromptCandidate,
+    PromptOptimizationResult,
+    get_prompt_optimizer,
+)
 from ragoptima.optimization.search_space import SearchSpace
 from ragoptima.persistence.repository import Repository
 from ragoptima.synthetic.corpus import SIMULATION_NOTICE, SyntheticWorld
@@ -71,6 +78,9 @@ class OptimizationSpec(BaseModel):
     top_n_for_validation: int = Field(default=3, ge=1, le=20)
     base_config: dict[str, Any] | None = None
     regression_thresholds: RegressionThresholds = Field(default_factory=RegressionThresholds)
+    # Optional richer detector (per-metric rules, bootstrap confirmation, slices). When set it
+    # replaces the point-estimate thresholds for the holdout regression check.
+    regression_config: RegressionConfig | None = None
 
 
 class OptimizationResult(BaseModel):
@@ -111,6 +121,10 @@ class OptimizationService:
         self.optuna_storage_dir = Path(optuna_storage_dir) if optuna_storage_dir else None
         self.simulated = bool(self.adapter.get_capabilities().simulated)
         self.repo.save_dataset_version(world.dataset)
+        # Metadata only (case id -> category): used for per-slice regression checks; never the
+        # questions/answers, and not routed through the audited holdout accessor on purpose.
+        self.analytics = StudyAnalytics(
+            self.repo, self.registry, {c.id: c.category for c in world.dataset.cases})
         self._engine: OptimizationEngine | None = None
         self._cancel = False
 
@@ -386,9 +400,16 @@ class OptimizationService:
             case_evaluations=base_h.case_evaluations, cost=base_h.cost, simulated=base_h.simulated)
 
         comparison = compare_runs(base_h.case_evaluations, win_h.case_evaluations, seed=spec.seed)
-        regressions = detect_regressions(
-            base_h.aggregate.metrics, win_h.aggregate.metrics, spec.regression_thresholds,
-            n_samples=len(holdout_cases))
+        regression_detection = None
+        if spec.regression_config is not None:
+            regression_detection = RegressionDetector(spec.regression_config).detect(
+                base_h.case_evaluations, win_h.case_evaluations,
+                groups={c.id: c.category for c in holdout_cases}, seed=spec.seed)
+            regressions = regression_detection.to_report()
+        else:
+            regressions = detect_regressions(
+                base_h.aggregate.metrics, win_h.aggregate.metrics, spec.regression_thresholds,
+                n_samples=len(holdout_cases))
         holdout_improvement = (objectives.scalar_score(win_h.aggregate.metrics)
                                - objectives.scalar_score(base_h.aggregate.metrics))
         verdict = build_verdict(holdout_improvement, comparison, regressions)
@@ -398,6 +419,8 @@ class OptimizationService:
             "holdout_improvement": holdout_improvement,
             "comparison": {k: v.model_dump() for k, v in comparison.items()},
             "regressions": regressions.model_dump(),
+            "regression_detection": (regression_detection.model_dump(mode="json")
+                                     if regression_detection else None),
             "verdict": verdict.model_dump(),
             "n_holdout_cases": len(holdout_cases),
         }
@@ -409,6 +432,44 @@ class OptimizationService:
             winner_config=dict(win_snap.values), winner_config_id=win_snap.config_id,
             selected_on="validation", total_search_cost=total_cost,
             holdout_improvement=holdout_improvement, simulated=self.simulated)
+
+    # ------------------------------------------------------------ prompt optimization seam
+    def select_prompt(self, candidates: list[str], optimizer: str = "versioned_selector",
+                      objectives: ObjectiveSet | None = None, top_n: int = 2,
+                      base_config: Mapping[str, Any] | None = None) -> PromptOptimizationResult:
+        """Pick a ``system_prompt_version`` with a prompt optimizer. Evaluations run on the train
+        and validation partitions only - the optimizer's evaluate callable has no way to name the
+        holdout, and this method never calls the audited holdout accessor."""
+        from ragoptima.optimization.objectives import preset
+
+        param = self.registry.get("system_prompt_version")
+        for c in candidates:
+            err = param.check_value(c)
+            if err:
+                raise ValueError(err)
+        base = self.registry.normalize(base_config or self.registry.defaults())
+        objs = objectives or preset("balanced")
+        train, val = self._optimization_cases()
+        snap_parent = self.baseline_snapshot(base)
+
+        def evaluate(cand: PromptCandidate, partition: str) -> Mapping[str, float | None]:
+            cfg = self.registry.normalize({**base, "system_prompt_version": cand.id})
+            cs = ConfigSnapshot.create(self.registry, cfg,
+                                       description=f"prompt candidate {cand.id}", parent=snap_parent)
+            self.repo.save_snapshot(cs)
+            res = self._run(cfg, train if partition == "train" else val)
+            self.repo.save_evaluation(
+                kind=f"prompt_{partition}", partition=partition, study_id=None,
+                config_id=cs.config_id, aggregate=res.aggregate,
+                case_evaluations=res.case_evaluations, cost=res.cost, simulated=res.simulated)
+            if res.failed:
+                raise AdapterError(res.failure_reason or "evaluation failed")
+            return res.aggregate.metrics
+
+        opt = get_prompt_optimizer(optimizer, **({"top_n": top_n} if optimizer == "versioned_selector"
+                                                  else {}))
+        return opt.optimize([PromptCandidate(id=c) for c in candidates],
+                            evaluate, objs)
 
     def _finalize_without_holdout(
             self, study_id: str, snap: ConfigSnapshot, selection: dict[str, Any],
@@ -508,6 +569,17 @@ class OptimizationService:
                     "improvement_in_scalar_score": summary.get("holdout_improvement"),
                 }
         return report
+
+    # ------------------------------------------------------------ analytics (train data only)
+    def analyze(self, study_id: str, kind: str, **kw: Any) -> dict[str, Any]:
+        return self.analytics.run(study_id, kind, **kw)
+
+    def analytics_report(self, study_id: str, **kw: Any) -> dict[str, Any]:
+        return self.analytics.report(study_id, self.report, **kw)
+
+    def compare_evaluations(self, baseline_evaluation_id: str, candidate_evaluation_id: str,
+                            **kw: Any) -> dict[str, Any]:
+        return self.analytics.compare(baseline_evaluation_id, candidate_evaluation_id, **kw)
 
     def export_configuration(self, study_id: str, fmt: str, approved_by: str) -> dict[str, Any]:
         study = self.repo.get_study(study_id)

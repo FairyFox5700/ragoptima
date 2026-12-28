@@ -1,7 +1,8 @@
 # RAGOptima implementation plan
 
 Method: strict TDD in vertical slices. Each slice = one failing test -> minimal code -> green
--> refactor. Slices 1-16 below are **done** in this milestone; later phases are **not started**.
+-> refactor. Slices 1-16 below are **done** in this milestone; phases 6-7 are delivered on the
+analytics branch (see "Phases 6-7"); the remaining phases are **not started**.
 Phase numbers follow the master prompt (section 26).
 
 ## Milestone 1 (this change set): backend optimization tracer bullet
@@ -46,9 +47,9 @@ Ordered by dependency and value; each stays test-first.
 4. **Phase 5 - experiment engine.** Celery + Redis workers (or an in-process queue first),
    pause/resume/cancel endpoints, bounded parallelism (note: Optuna `constant_liar` for TPE),
    Optuna on PostgreSQL, restart recovery for in-flight trials.
-5. **Phase 6/7 - analytics.** Parameter importance (Optuna fANOVA / permutation), sensitivity,
-   correlations, recommendation engine grounded in trial data, multi-algorithm benchmark
-   report (random vs TPE over repeated seeds) in `BENCHMARKS.md`.
+5. **Phase 6/7 - analytics.** **Delivered on branch `feat/optimization-analytics`** (see
+   "Phases 6-7" below and `docs/ANALYTICS.md`). Still open: the multi-algorithm benchmark report
+   (random vs TPE over repeated seeds) in `BENCHMARKS.md`, fANOVA/SHAP, plots.
 6. **Evaluator reliability.** LLM-judge interface + versioned judge prompts, calibration
    datasets, human review, disagreement reports, known-bad-example regression tests.
 7. **Phase 8 - frontend.** Next.js/TypeScript pages bound to the real API (no hardcoded charts).
@@ -56,6 +57,28 @@ Ordered by dependency and value; each stays test-first.
    audit trail, OpenTelemetry, GitHub Actions, secrets handling, PII redaction.
 9. **Phase 10 - portfolio.** Remaining guides (API, SECURITY, EVALUATION, CONNECTOR, ...),
    diagrams, screenshots, benchmark report.
+
+## Phases 6-7 (this branch): optimizer hardening + analytics
+
+| Slice (test file) | Delivered |
+|---|---|
+| `test_engine_edge_cases.py` | Strict trial lifecycle, partial/duplicate/invalid handling, failure circuit breaker, budget guarantees across restarts, resume refusal on algorithm/objective change, crash/unreadable-trial handling, grid + history restore |
+| `test_service_resume.py` | Crash reconciliation, grid resume, single-use holdout across resumed studies (`holdout_consumed`), partial trial persistence |
+| `test_prompt_optimizer.py` | Prompt-optimization seam; DSPy honestly unavailable; holdout structurally unreachable |
+| `test_analytics_stats.py`, `landscapes.py` | numpy-only statistics (Spearman, ANOVA/F, Holm, bootstrap, permutation); guarded trial table |
+| `test_analytics_importance.py`, `test_analytics_landscape.py` | Importance, sensitivity, correlation, interactions on known synthetic landscapes, with minimum-sample/confidence warnings |
+| `test_experiments.py`, `test_regression_detector.py` | Paired bootstrap comparison (Holm, effect sizes); configurable regression detector incl. slices |
+| `test_analytics_tradeoffs.py`, `test_recommendations.py` | Pareto trade-off explanations; grounded, non-causal recommendation engine |
+| `test_analytics_persistence.py`, `test_service_analytics.py`, `test_api_analytics.py`, `test_cli.py` | Persistence/idempotence, REST endpoints, CLI `analyze`, and the no-holdout-feedback tests (poisoned holdout, zero adapter calls, unchanged audit counter) |
+
+Process notes (honest): the analytics were built test-first against synthetic landscapes with
+known truth, then exercised on the real simulated pipeline. Two checks that failed on first
+contact were fixed in the *method*, not by loosening the claim: permutation p-values under Holm
+correction lost power (categorical correlations now use an exact F-test), and metric x metric
+trade-offs drowned in dozens of redundant metrics (default scope is now the study's objective
+metrics). On the 30-trial demo study the engine finds almost nothing significant - that is the
+correct, reported outcome at that sample size. Not done: fANOVA/SHAP, plots, benchmark report,
+parallel trials, a real DSPy run.
 
 ## Definition of done for milestone 1
 

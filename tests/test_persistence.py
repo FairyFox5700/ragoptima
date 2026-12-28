@@ -110,7 +110,8 @@ def test_study_lifecycle_and_trial_persistence_with_checkpointing(repo):
 
 
 def test_trials_are_immutable_once_recorded(repo):
-    s = snap(); repo.save_snapshot(s)
+    s = snap()
+    repo.save_snapshot(s)
     sid = repo.create_study(name="d", algorithm="random", spec={}, baseline_config_id=s.config_id,
                             dataset_key="k", simulated=True)
     repo.add_trial(sid, trial(0), partition="train", config_id=s.config_id, case_evaluations=[])
@@ -123,7 +124,8 @@ def test_trials_are_immutable_once_recorded(repo):
 
 
 def test_duplicate_trial_number_in_a_study_is_rejected(repo):
-    s = snap(); repo.save_snapshot(s)
+    s = snap()
+    repo.save_snapshot(s)
     sid = repo.create_study(name="d", algorithm="random", spec={}, baseline_config_id=s.config_id,
                             dataset_key="k", simulated=True)
     repo.add_trial(sid, trial(0), partition="train", config_id=s.config_id, case_evaluations=[])
@@ -132,7 +134,8 @@ def test_duplicate_trial_number_in_a_study_is_rejected(repo):
 
 
 def test_evaluations_are_persisted_with_partition_and_kind(repo):
-    s = snap(); repo.save_snapshot(s)
+    s = snap()
+    repo.save_snapshot(s)
     sid = repo.create_study(name="d", algorithm="random", spec={}, baseline_config_id=s.config_id,
                             dataset_key="k", simulated=True)
     eid = repo.save_evaluation(
@@ -150,9 +153,11 @@ def test_evaluations_are_persisted_with_partition_and_kind(repo):
 
 def test_persistence_survives_reopening_the_database(tmp_path):
     url = f"sqlite:///{(tmp_path / 'p.db').as_posix()}"
-    db1 = Database(url); db1.create_all()
+    db1 = Database(url)
+    db1.create_all()
     r1 = Repository(db1)
-    s = snap(); r1.save_snapshot(s)
+    s = snap()
+    r1.save_snapshot(s)
     sid = r1.create_study(name="persist", algorithm="tpe", spec={"a": 1},
                           baseline_config_id=s.config_id, dataset_key="k", simulated=True)
     r1.add_trial(sid, trial(0), partition="train", config_id=s.config_id, case_evaluations=[])
@@ -163,7 +168,8 @@ def test_persistence_survives_reopening_the_database(tmp_path):
 
 
 def test_json_exports_round_trip_a_snapshot(repo):
-    s = snap(top_k=7); repo.save_snapshot(s)
+    s = snap(top_k=7)
+    repo.save_snapshot(s)
     assert '"top_k": 7' in repo.export_snapshot(s.config_id, "json")
     assert "top_k: 7" in repo.export_snapshot(s.config_id, "yaml")
     with pytest.raises(ValueError):

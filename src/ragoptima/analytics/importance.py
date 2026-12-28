@@ -86,7 +86,8 @@ class ImportanceReport(BaseModel):
 
 def _group_labels(table: TrialTable, pid: str, mask: np.ndarray) -> np.ndarray:
     if table.kind(pid) == "categorical":
-        return table.codes(pid)[mask]
+        codes: np.ndarray = table.codes(pid)[mask]
+        return codes
     n_act = int(mask.sum())
     max_bins = max(2, min(5, n_act // 8))
     return stats.quantile_bins(table.numeric(pid)[mask], max_bins=max_bins)
@@ -173,8 +174,8 @@ def parameter_importance(table: TrialTable, seed: int = 0, min_samples: int = DE
             effect=omega2, eta2=eta2, effect_ci=(min(ci[0], omega2), max(ci[1], omega2)),
             p_value=p, p_adjusted=p, confidence="low", notes=notes))
     adj = stats.holm([r.p_value for r in rows])
-    for r, a in zip(rows, adj, strict=True):
-        r.p_adjusted = a
+    for r, p_adj in zip(rows, adj, strict=True):
+        r.p_adjusted = p_adj
 
     # --- second opinion: random-forest permutation importance
     X, groups = encode_features(table, params)

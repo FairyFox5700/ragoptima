@@ -98,6 +98,12 @@ def test_metric_tradeoffs_are_derived_from_signs_and_preferred_directions(table)
     assert any("quality" in t and "cost" in t for t in rep.tradeoffs)
 
 
+def test_metric_scope_can_be_restricted_to_the_metrics_of_interest(table):
+    rep = correlation_analysis(table, seed=0, metrics=["quality"])
+    assert {c.metric for c in rep.param_metric} == {"quality"}
+    assert rep.metric_metric == []  # a single metric has no pairs
+
+
 def test_confounded_sampling_design_is_flagged():
     configs = [dict(REG.defaults(), top_k=k, chunk_size=100 * (k + 1)) for k in range(1, 19)] * 2
     configs = [dict(c, temperature=round(0.1 * (i % 5), 1)) for i, c in enumerate(configs)]

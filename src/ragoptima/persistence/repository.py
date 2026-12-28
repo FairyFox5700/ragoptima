@@ -16,6 +16,8 @@ from ragoptima.evaluation.evaluators import CaseEvaluation
 from ragoptima.optimization.engine import TrialRecord
 from ragoptima.persistence.db import Database
 from ragoptima.persistence.models import (
+    AnalysisRow,
+    ComparisonRow,
     ConfigSnapshotRow,
     DatasetVersionRow,
     EvaluationRow,
@@ -40,7 +42,8 @@ def _guard_immutable(model: type) -> None:
         raise ImmutableRecordError(f"{type(target).__name__} rows are immutable")
 
 
-for _model in (ConfigSnapshotRow, DatasetVersionRow, TrialRow, TrialCaseRow, EvaluationRow):
+for _model in (ConfigSnapshotRow, DatasetVersionRow, TrialRow, TrialCaseRow, EvaluationRow,
+               AnalysisRow, ComparisonRow):
     _guard_immutable(_model)
 
 _ = get_history  # imported for downstream debugging helpers
@@ -63,6 +66,20 @@ def _trial_dict(r: TrialRow) -> dict[str, Any]:
         "feasible": r.feasible, "violations": r.violations_json, "cost": r.cost,
         "cached": r.cached, "error": r.error, "created_at": r.created_at.isoformat(),
     }
+
+
+def _analysis_dict(r: AnalysisRow) -> dict[str, Any]:
+    return {"id": r.id, "study_id": r.study_id, "kind": r.kind, "fingerprint": r.fingerprint,
+            "params": r.params_json, "payload": r.payload_json,
+            "created_at": r.created_at.isoformat()}
+
+
+def _comparison_dict(r: ComparisonRow) -> dict[str, Any]:
+    return {"id": r.id, "study_id": r.study_id,
+            "baseline_evaluation_id": r.baseline_evaluation_id,
+            "candidate_evaluation_id": r.candidate_evaluation_id, "fingerprint": r.fingerprint,
+            "params": r.params_json, "payload": r.payload_json,
+            "created_at": r.created_at.isoformat()}
 
 
 class Repository:
@@ -273,3 +290,78 @@ class Repository:
             ses.add(row)
             ses.flush()
             return row.id
+
+    # ------------------------------------------------------------ analysis results
+    def save_analysis(self, study_id: str, kind: str, params: dict[str, Any], fingerprint: str,
+                      payload: dict[str, Any]) -> str:
+        """Store an analytics result; idempotent per (study, kind, fingerprint)."""
+        with self.db.session() as ses:
+            existing = ses.scalar(select(AnalysisRow).where(
+                AnalysisRow.study_id == study_id, AnalysisRow.kind == kind,
+                AnalysisRow.fingerprint == fingerprint))
+            if existing is not None:
+                return existing.id
+            row = AnalysisRow(study_id=study_id, kind=kind, fingerprint=fingerprint,
+                              params_json=params, payload_json=payload)
+            ses.add(row)
+            ses.flush()
+            return row.id
+
+    def get_analysis(self, analysis_id: str) -> dict[str, Any]:
+        with self.db.session() as ses:
+            row = ses.get(AnalysisRow, analysis_id)
+            if row is None:
+                raise KeyError(analysis_id)
+            return _analysis_dict(row)
+
+    def find_analysis(self, study_id: str, kind: str, fingerprint: str) -> dict[str, Any] | None:
+        with self.db.session() as ses:
+            row = ses.scalar(select(AnalysisRow).where(
+                AnalysisRow.study_id == study_id, AnalysisRow.kind == kind,
+                AnalysisRow.fingerprint == fingerprint))
+            return _analysis_dict(row) if row is not None else None
+
+    def list_analyses(self, study_id: str, kind: str | None = None) -> list[dict[str, Any]]:
+        q = select(AnalysisRow).where(AnalysisRow.study_id == study_id).order_by(
+            AnalysisRow.created_at, AnalysisRow.id)
+        if kind:
+            q = q.where(AnalysisRow.kind == kind)
+        with self.db.session() as ses:
+            return [_analysis_dict(r) for r in ses.scalars(q).all()]
+
+    def latest_analysis(self, study_id: str, kind: str) -> dict[str, Any] | None:
+        rows = self.list_analyses(study_id, kind)
+        return rows[-1] if rows else None
+
+    # ------------------------------------------------------------ comparisons
+    def save_comparison(self, baseline_evaluation_id: str, candidate_evaluation_id: str,
+                        study_id: str | None, params: dict[str, Any], fingerprint: str,
+                        payload: dict[str, Any]) -> str:
+        with self.db.session() as ses:
+            existing = ses.scalar(select(ComparisonRow).where(
+                ComparisonRow.baseline_evaluation_id == baseline_evaluation_id,
+                ComparisonRow.candidate_evaluation_id == candidate_evaluation_id,
+                ComparisonRow.fingerprint == fingerprint))
+            if existing is not None:
+                return existing.id
+            row = ComparisonRow(
+                study_id=study_id, baseline_evaluation_id=baseline_evaluation_id,
+                candidate_evaluation_id=candidate_evaluation_id, fingerprint=fingerprint,
+                params_json=params, payload_json=payload)
+            ses.add(row)
+            ses.flush()
+            return row.id
+
+    def get_comparison(self, comparison_id: str) -> dict[str, Any]:
+        with self.db.session() as ses:
+            row = ses.get(ComparisonRow, comparison_id)
+            if row is None:
+                raise KeyError(comparison_id)
+            return _comparison_dict(row)
+
+    def list_comparisons(self, study_id: str | None = None) -> list[dict[str, Any]]:
+        q = select(ComparisonRow).order_by(ComparisonRow.created_at, ComparisonRow.id)
+        if study_id:
+            q = q.where(ComparisonRow.study_id == study_id)
+        with self.db.session() as ses:
+            return [_comparison_dict(r) for r in ses.scalars(q).all()]

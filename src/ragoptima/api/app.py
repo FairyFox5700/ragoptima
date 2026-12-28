@@ -16,11 +16,17 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 
 from ragoptima import __version__
+from ragoptima.analytics.regression import RegressionConfig
+from ragoptima.analytics.study_analytics import ANALYSIS_KINDS, StudyNotAnalysable
 from ragoptima.config.registry import default_registry
 from ragoptima.datasets.model import Dataset, quality_report
 from ragoptima.demo import build_spec, default_world, demo_search_space, make_service
 from ragoptima.optimization.engine import Algorithm
-from ragoptima.optimization.objectives import ObjectiveSet
+from ragoptima.optimization.objectives import ObjectiveSet, preset
+from ragoptima.optimization.prompt_optimizer import (
+    PromptOptimizerUnavailable,
+    list_prompt_optimizers,
+)
 from ragoptima.optimization.search_space import SearchSpace
 from ragoptima.service import ExportRefused, OptimizationService
 
@@ -46,8 +52,10 @@ class StartRequest(BaseModel):
     max_seconds: float | None = Field(default=None, gt=0, le=3600)
     max_cost: float | None = Field(default=None, gt=0)
     patience: int | None = Field(default=None, ge=1)
+    max_consecutive_failures: int | None = Field(default=None, ge=1)
     seed: int = 0
     top_n_for_validation: int = Field(default=3, ge=1, le=10)
+    regression_config: RegressionConfig | None = None
 
 
 class ValidateRequest(BaseModel):
@@ -57,6 +65,27 @@ class ValidateRequest(BaseModel):
 class ExportRequest(BaseModel):
     format: Literal["json", "yaml"] = "json"
     approved_by: str = ""
+
+
+class CompareRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    baseline_evaluation_id: str
+    candidate_evaluation_id: str
+    seed: int = Field(default=0, ge=0)
+    min_pairs: int = Field(default=20, ge=2, le=10_000)
+    confidence: float = Field(default=0.95, gt=0.5, lt=1.0)
+    by_category: bool = False
+    regression_config: RegressionConfig | None = None
+
+
+class PromptSelectionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    candidates: list[str] = Field(min_length=1, max_length=10)
+    optimizer: str = "versioned_selector"
+    mode: Literal["quality_first", "cost_efficiency", "balanced"] = "balanced"
+    top_n: int = Field(default=2, ge=1, le=5)
 
 
 class ApiError(Exception):
@@ -193,7 +222,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 name=body.name, algorithm=body.algorithm, mode=body.mode,
                 objectives=body.objectives, search_space=space, max_trials=body.max_trials,
                 max_seconds=body.max_seconds, max_cost=body.max_cost, patience=body.patience,
-                seed=body.seed, top_n=body.top_n_for_validation)
+                seed=body.seed, top_n=body.top_n_for_validation,
+                max_consecutive_failures=body.max_consecutive_failures,
+                regression_config=body.regression_config)
             with lock:  # synchronous: blocks until the study finishes
                 res = svc.run_optimization(spec)
         except ValueError as e:
@@ -270,5 +301,117 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return svc.export_configuration(study_id, fmt=body.format, approved_by=body.approved_by)
         except ExportRefused as e:
             return _err(403, "export_refused", str(e))
+
+    # ----------------------------------------------------------------- analytics (train data only)
+    Target = Annotated[str, Query(description="'score' or a metric name reported by the trials")]
+    MinSamples = Annotated[int, Query(ge=5, le=1000)]
+    Seed = Annotated[int, Query(ge=0)]
+
+    def analysis(svc: OptimizationService, study_id: str, kind: str, target: str,
+                 min_samples: int, seed: int, refresh: bool) -> dict[str, Any]:
+        get_study(svc, study_id)
+        try:
+            return svc.analyze(study_id, kind, target=target, min_samples=min_samples, seed=seed,
+                               refresh=refresh)
+        except (StudyNotAnalysable, ValueError) as e:
+            raise ApiError(400, "invalid_request", str(e)) from None
+
+    def _analysis_route(path: str, kind: str, doc: str) -> None:
+        def handler(study_id: str, svc: Svc, target: Target = "score",
+                    min_samples: MinSamples = 30, seed: Seed = 0,
+                    refresh: bool = False) -> dict[str, Any]:
+            return analysis(svc, study_id, kind, target, min_samples, seed, refresh)
+
+        handler.__doc__ = doc
+        handler.__name__ = f"analysis_{kind}"
+        app.get(f"/api/optimization/{{study_id}}/{path}", dependencies=Auth)(handler)
+
+    _analysis_route("parameter-importance", "importance",
+                    "Parameter importance (variance explained + permutation importance).")
+    _analysis_route("sensitivity", "sensitivity", "Per-parameter sensitivity profiles.")
+    _analysis_route("correlations", "correlations", "Parameter/metric correlations and trade-offs.")
+    _analysis_route("interactions", "interactions", "Pairwise parameter interactions.")
+    _analysis_route("tradeoffs", "tradeoffs", "Pareto front with deterministic explanations.")
+    _analysis_route("recommendations", "recommendations",
+                    "Grounded, non-causal recommendations linked to supporting trial ids.")
+
+    @app.get("/api/optimization/{study_id}/analyses", dependencies=Auth)
+    def list_analyses(study_id: str, svc: Svc, kind: str | None = None) -> dict[str, Any]:
+        get_study(svc, study_id)
+        items = svc.analytics.list_analyses(study_id, kind)
+        return {"total": len(items), "kinds": list(ANALYSIS_KINDS) + ["report"], "items": items}
+
+    @app.get("/api/analyses/{analysis_id}", dependencies=Auth)
+    def get_analysis(analysis_id: str, svc: Svc) -> dict[str, Any]:
+        try:
+            return svc.analytics.get_analysis(analysis_id)
+        except KeyError:
+            raise ApiError(404, "not_found", f"analysis {analysis_id!r} not found") from None
+
+    @app.post("/api/reports/{study_id}/analytics", dependencies=Auth)
+    def generate_analytics_report(study_id: str, svc: Svc, min_samples: MinSamples = 30,
+                                  seed: Seed = 0, refresh: bool = False) -> dict[str, Any]:
+        get_study(svc, study_id)
+        try:
+            return svc.analytics_report(study_id, min_samples=min_samples, seed=seed,
+                                        refresh=refresh)
+        except (StudyNotAnalysable, ValueError) as e:
+            raise ApiError(400, "invalid_request", str(e)) from None
+
+    @app.get("/api/reports/{study_id}/analytics", dependencies=Auth)
+    def latest_analytics_report(study_id: str, svc: Svc) -> dict[str, Any]:
+        get_study(svc, study_id)
+        rep = svc.analytics.latest_report(study_id)
+        if rep is None:
+            raise ApiError(404, "not_found", "no analytics report has been generated for this "
+                                              "study; POST to this path to create one")
+        return rep
+
+    # ----------------------------------------------------------------- experiment comparisons
+    @app.post("/api/comparisons", dependencies=Auth)
+    def create_comparison(body: CompareRequest, svc: Svc) -> dict[str, Any]:
+        try:
+            return svc.compare_evaluations(
+                body.baseline_evaluation_id, body.candidate_evaluation_id, seed=body.seed,
+                min_pairs=body.min_pairs, confidence=body.confidence,
+                regression=body.regression_config, by_category=body.by_category)
+        except KeyError as e:
+            raise ApiError(404, "not_found", f"evaluation {e.args[0]!r} not found") from None
+        except ValueError as e:
+            raise ApiError(400, "invalid_request", str(e)) from None
+
+    @app.get("/api/comparisons", dependencies=Auth)
+    def list_comparisons(svc: Svc, study_id: str | None = None,
+                         limit: Annotated[int, Query(ge=1, le=200)] = 50,
+                         offset: Annotated[int, Query(ge=0)] = 0) -> dict[str, Any]:
+        items = svc.analytics.list_comparisons(study_id)
+        return {"total": len(items), "items": items[offset:offset + limit]}
+
+    @app.get("/api/comparisons/{comparison_id}", dependencies=Auth)
+    def get_comparison(comparison_id: str, svc: Svc) -> dict[str, Any]:
+        try:
+            return svc.analytics.get_comparison(comparison_id)
+        except KeyError:
+            raise ApiError(404, "not_found", f"comparison {comparison_id!r} not found") from None
+
+    # ----------------------------------------------------------------- prompt optimization seam
+    @app.get("/api/prompt-optimizers", dependencies=Auth)
+    def prompt_optimizers() -> dict[str, Any]:
+        return {"items": list_prompt_optimizers(),
+                "note": "Optimizers evaluate on train/validation only; the holdout is not "
+                        "reachable. 'dspy' is an optional extra and a seam only in this milestone."}
+
+    @app.post("/api/prompt-optimizers/select", dependencies=Auth, response_model=None)
+    def select_prompt(body: PromptSelectionRequest, svc: Svc) -> JSONResponse | dict[str, Any]:
+        try:
+            with lock:
+                res = svc.select_prompt(body.candidates, optimizer=body.optimizer,
+                                        objectives=preset(body.mode), top_n=body.top_n)
+        except PromptOptimizerUnavailable as e:
+            return _err(501, "optimizer_unavailable", str(e))
+        except (ValueError, KeyError) as e:
+            raise ApiError(400, "invalid_request", str(e.args[0] if e.args else e)) from None
+        return {**res.model_dump(mode="json"),
+                "notice": svc.world.notice if svc.simulated else "Live measurements."}
 
     return app

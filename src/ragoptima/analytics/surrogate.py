@@ -75,7 +75,7 @@ class _Tree:
                 break
             go_left = X[np.arange(len(X)), np.where(internal, f, 0)] <= thr[node]
             node = np.where(internal, np.where(go_left, left[node], right[node]), node)
-        return val[node]  # type: ignore[no-any-return]
+        return np.asarray(val[node])
 
 
 class ForestSurrogate:
@@ -90,7 +90,7 @@ class ForestSurrogate:
         mtry = max(1, d // 3)
         self.trees, self.oob = [], []
         for _ in range(self.n_trees):
-            boot = rng.integers(0, n, size=n)
+            boot: np.ndarray = np.asarray(rng.integers(0, n, size=n))
             tree = _Tree()
             tree.build(X, y, boot, 0, self.max_depth, self.min_leaf, mtry, rng)
             self.trees.append(tree)

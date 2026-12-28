@@ -24,7 +24,8 @@ def cases_of(world, n=10):
 
 
 def test_run_returns_aggregate_per_case_results_and_reindex_flag(world):
-    a = SyntheticRAGAdapter(world); a.connect()
+    a = SyntheticRAGAdapter(world)
+    a.connect()
     r = make_runner(a).run({"top_k": 5}, cases_of(world))
     assert r.aggregate.n_cases == 10 and r.aggregate.n_errors == 0
     assert len(r.case_evaluations) == 10
@@ -35,14 +36,16 @@ def test_run_returns_aggregate_per_case_results_and_reindex_flag(world):
 
 
 def test_run_is_deterministic(world):
-    a = SyntheticRAGAdapter(world); a.connect()
+    a = SyntheticRAGAdapter(world)
+    a.connect()
     run = make_runner(a)
     cs = cases_of(world)
     assert run.run({"top_k": 4}, cs).aggregate.metrics == run.run({"top_k": 4}, cs).aggregate.metrics
 
 
 def test_runner_applies_config_from_defaults_each_time_so_runs_do_not_leak_state(world):
-    a = SyntheticRAGAdapter(world); a.connect()
+    a = SyntheticRAGAdapter(world)
+    a.connect()
     run = make_runner(a)
     cs = cases_of(world)
     first = run.run({"top_k": 4}, cs).aggregate.metrics
@@ -66,7 +69,8 @@ class FlakyAdapter(SyntheticRAGAdapter):
 
 
 def test_transient_failures_are_retried(world):
-    a = FlakyAdapter(world, fail_first=2); a.connect()
+    a = FlakyAdapter(world, fail_first=2)
+    a.connect()
     r = make_runner(a, max_retries=3).run({}, cases_of(world, 3))
     assert r.aggregate.n_errors == 0
     assert a.calls == 5
@@ -74,7 +78,8 @@ def test_transient_failures_are_retried(world):
 
 def test_exhausted_retries_become_case_errors_and_partial_results_survive(world):
     cs = cases_of(world, 5)
-    a = FlakyAdapter(world, always_fail_on=cs[2].question); a.connect()
+    a = FlakyAdapter(world, always_fail_on=cs[2].question)
+    a.connect()
     r = make_runner(a, max_retries=1).run({}, cs)
     assert r.aggregate.n_errors == 1
     assert r.aggregate.metrics["error_rate"] == pytest.approx(0.2)
@@ -85,13 +90,15 @@ def test_exhausted_retries_become_case_errors_and_partial_results_survive(world)
 
 def test_non_retryable_errors_are_not_retried(world):
     cs = cases_of(world, 2)
-    a = FlakyAdapter(world, always_fail_on=cs[0].question, retryable=False); a.connect()
+    a = FlakyAdapter(world, always_fail_on=cs[0].question, retryable=False)
+    a.connect()
     make_runner(a, max_retries=5).run({}, cs)
     assert a.calls == 2  # one attempt for the failing case, one for the good case
 
 
 def test_invalid_configuration_is_rejected_before_any_query(world):
-    a = FlakyAdapter(world); a.connect()
+    a = FlakyAdapter(world)
+    a.connect()
     with pytest.raises(AdapterError):
         make_runner(a).run({"chunk_size": 200, "chunk_overlap": 250}, cases_of(world, 2))
     assert a.calls == 0
@@ -99,14 +106,16 @@ def test_invalid_configuration_is_rejected_before_any_query(world):
 
 def test_all_cases_failing_raises_so_trials_are_marked_failed(world):
     cs = cases_of(world, 3)
-    a = FlakyAdapter(world, fail_first=10**6); a.connect()
+    a = FlakyAdapter(world, fail_first=10**6)
+    a.connect()
     r = make_runner(a, max_retries=0, fail_threshold=1.0).run({}, cs)
     assert r.failed  # flagged, not silently scored
     assert "rate limited" in r.failure_reason  # root cause surfaced, not just a percentage
 
 
 def test_cost_limit_aborts_the_run_before_it_can_overshoot(world):
-    a = SyntheticRAGAdapter(world); a.connect()
+    a = SyntheticRAGAdapter(world)
+    a.connect()
     run = make_runner(a)
     cs = cases_of(world, 20)
     full = run.run({}, cs)

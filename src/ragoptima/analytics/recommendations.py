@@ -684,7 +684,9 @@ def build_recommendations(
 
     recs.sort(key=lambda r: (_PRIORITY[r.kind], -_CONF_RANK[r.confidence],
                              -abs(r.evidence.effect or 0.0), r.id))
-    seen: set[str] = set()
-    rep.recommendations = [r for r in recs if not (r.id in seen or seen.add(r.id))]
+    unique: dict[str, Recommendation] = {}
+    for r in recs:
+        unique.setdefault(r.id, r)
+    rep.recommendations = list(unique.values())
     validate_grounding(rep, set(table.trial_ids) | set(bad_by_id))
     return rep

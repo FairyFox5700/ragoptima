@@ -105,10 +105,12 @@ def test_suggestions_are_valid_in_space_and_inactive_params_normalised():
 
 def test_seeded_random_search_is_reproducible():
     def run(seed):
-        e = make(Algorithm.RANDOM, trials=8, seed=seed); e.initialize()
+        e = make(Algorithm.RANDOM, trials=8, seed=seed)
+        e.initialize()
         out = []
         while e.should_stop() is None:
-            s = e.suggest_trial(); out.append(s.config)
+            s = e.suggest_trial()
+            out.append(s.config)
             e.record_result(s.trial_id, landscape(s.config), cost=0)
         return out
     assert run(3) == run(3)
@@ -209,7 +211,8 @@ def test_tpe_learns_over_repeated_seeds_and_beats_baseline():
     for seed in range(5):
         for algo, bucket in ((Algorithm.TPE, tpe), (Algorithm.RANDOM, rnd)):
             e = make(algo, trials=40, seed=seed, name=f"{algo.value}{seed}")
-            e.initialize(); drive(e)
+            e.initialize()
+            drive(e)
             bucket.append(e.get_best_trials()[0].metrics["quality"])
     assert statistics.mean(tpe) > base_score + 0.1
     assert statistics.mean(rnd) > base_score + 0.05
@@ -237,11 +240,13 @@ def test_nsga2_returns_a_valid_pareto_front_of_feasible_trials():
 
 def test_scalarized_strategy_is_explicit_for_tpe_and_pareto_for_nsga2():
     e = make(Algorithm.TPE, MULTI, trials=10, seed=1)
-    e.initialize(); drive(e)
+    e.initialize()
+    drive(e)
     assert e.get_optimization_state()["strategy"] == "scalarized"
     assert len(e.get_best_trials()) <= 5  # ranked list, not a front
     e = make(Algorithm.NSGA2, MULTI, trials=10, seed=1)
-    e.initialize(); drive(e)
+    e.initialize()
+    drive(e)
     assert e.get_optimization_state()["strategy"] == "pareto"
     with pytest.raises(ValueError, match="multi"):
         make(Algorithm.NSGA2, SINGLE)

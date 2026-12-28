@@ -113,6 +113,15 @@ def test_needs_at_least_two_feasible_trials_and_two_objectives():
     assert rep.insufficient_data and any("two objectives" in w for w in rep.warnings)
 
 
+def test_three_or_more_objectives_skip_pairwise_steps_and_say_why(table):
+    three = ObjectiveSet(objectives=[
+        *OBJ.objectives,
+        Objective(metric="latency", direction=Direction.MINIMIZE, lower=0, upper=2000)])
+    rep = analyze_tradeoffs(table, three)
+    assert rep.steps == [] and any("only for two" in w for w in rep.warnings)
+    assert "quality, cost and latency" in rep.explanation
+
+
 def test_report_is_deterministic(table):
     a = analyze_tradeoffs(table, OBJ).model_dump(mode="json")
     assert a == analyze_tradeoffs(table, OBJ).model_dump(mode="json")

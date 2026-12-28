@@ -134,3 +134,36 @@ class ExportRow(Base):
     holdout_evaluation_id: Mapped[str | None] = mapped_column(ForeignKey("evaluations.id"))
     payload: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class AnalysisRow(Base):
+    """Stored analytics result for a study (importance, sensitivity, correlations, interactions,
+    trade-offs, recommendations, composed report). Append-only; at most one row per
+    (study, kind, input fingerprint), so identical requests are served from storage."""
+
+    __tablename__ = "analysis_results"
+    __table_args__ = (UniqueConstraint("study_id", "kind", "fingerprint"),
+                      Index("ix_analysis_study_kind", "study_id", "kind"))
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    study_id: Mapped[str] = mapped_column(ForeignKey("studies.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(32))
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    params_json: Mapped[dict[str, Any]] = mapped_column(JSON)
+    payload_json: Mapped[dict[str, Any]] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class ComparisonRow(Base):
+    """Stored paired comparison of two evaluations. Append-only."""
+
+    __tablename__ = "comparisons"
+    __table_args__ = (UniqueConstraint("baseline_evaluation_id", "candidate_evaluation_id",
+                                       "fingerprint"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    study_id: Mapped[str | None] = mapped_column(ForeignKey("studies.id"), index=True)
+    baseline_evaluation_id: Mapped[str] = mapped_column(ForeignKey("evaluations.id"))
+    candidate_evaluation_id: Mapped[str] = mapped_column(ForeignKey("evaluations.id"))
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    params_json: Mapped[dict[str, Any]] = mapped_column(JSON)
+    payload_json: Mapped[dict[str, Any]] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

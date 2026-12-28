@@ -51,9 +51,36 @@ def test_final_verdict_line_never_overclaims(tmp_path, capsys):
     assert code == 0
     result = json.loads((tmp_path / "r.json").read_text())
     level = result["report"]["verdict"]["level"]
-    assert level in {"confirmed", "directional", "improved_with_regressions", "not_confirmed"}
+    assert level in {"confirmed", "directional", "improved_with_regressions", "not_confirmed",
+                     "holdout_consumed"}
     final = [line for line in out.splitlines() if line.startswith("RESULT:")][-1]
     assert result["report"]["verdict"]["text"] in final
     if result["regressions"]["has_regressions"]:
         assert "validated on the holdout set" not in final
         assert level == "improved_with_regressions"
+
+
+def test_analyze_command_reports_recommendations_for_a_stored_study(tmp_path, capsys):
+    assert main(["demo", "--trials", "8", "--seed", "3", "--data-dir", str(tmp_path),
+                 "--quiet"]) == 0
+    capsys.readouterr()
+    code = main(["analyze", "latest", "--kind", "all", "--data-dir", str(tmp_path),
+                 "--json-out", str(tmp_path / "an.json")])
+    out = capsys.readouterr().out
+    assert code == 0, out
+    for heading in ("== importance ==", "== recommendations ==", "== tradeoffs =="):
+        assert heading in out
+    assert "supporting trials" in out and "hypotheses" in out
+    saved = json.loads((tmp_path / "an.json").read_text())
+    assert set(saved) == {"importance", "sensitivity", "correlations", "interactions",
+                          "tradeoffs", "recommendations"}
+
+
+def test_analyze_command_fails_cleanly_without_data_or_study(tmp_path, capsys):
+    assert main(["analyze", "latest", "--data-dir", str(tmp_path / "none")]) == 1
+    assert "run `ragoptima demo`" in capsys.readouterr().err
+    assert main(["demo", "--trials", "3", "--seed", "1", "--data-dir", str(tmp_path),
+                 "--quiet"]) in (0, 2)
+    capsys.readouterr()
+    assert main(["analyze", "no-such-study", "--data-dir", str(tmp_path)]) == 1
+    assert "not found" in capsys.readouterr().err

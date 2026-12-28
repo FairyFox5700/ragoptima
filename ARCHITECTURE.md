@@ -1,4 +1,4 @@
-# RAGOptima architecture (milestone 1: backend tracer bullet)
+# RAGOptima architecture (milestone 1: backend tracer bullet + phases 6-7 analytics)
 
 Status legend: **[done]** implemented and tested · **[stub]** interface only · **[todo]** not built.
 Everything below the "Not built" section is explicitly absent; nothing is faked.
@@ -70,12 +70,17 @@ flowchart TD
 | `optimization/budget.py` | `Budget` (needs a hard limit), `BudgetTracker`, stop reasons | done |
 | `optimization/objectives.py` | Objectives, min-max normalisation, constraints, `quality_first / cost_efficiency / balanced` | done |
 | `optimization/search_space.py` | Ranges/choices over the registry, grid enumeration + explosion guard | done |
-| `optimization/engine.py` | `OptimizationEngine` interface; `OptunaEngine` (random, TPE, NSGA-II), `GridEngine` | done |
-| `analytics/pareto.py`, `comparison.py`, `verdict.py` | Pareto front, paired bootstrap CIs, regression detection, honest verdict | done |
+| `optimization/engine.py` | `OptimizationEngine` interface; `OptunaEngine` (random, TPE, NSGA-II), `GridEngine`; strict trial lifecycle, partial/duplicate/invalid handling, resume + `restore_history` (see `docs/ANALYTICS.md` s.1) | done |
+| `optimization/prompt_optimizer.py` | Prompt-optimization seam: built-in `VersionedPromptSelector`; optional `DSPyPromptOptimizer` (seam only, unavailable without the extra + a bridge) | done / stub (DSPy) |
+| `analytics/pareto.py`, `comparison.py`, `verdict.py` | Pareto front, paired bootstrap CIs (Holm-adjusted, effect sizes), legacy regression detection, honest verdict | done |
+| `analytics/trial_table.py`, `stats.py`, `surrogate.py` | Holdout-refusing trial table; numpy-only statistics; small random-forest surrogate | done |
+| `analytics/importance.py`, `sensitivity.py`, `correlation.py`, `interactions.py` | Parameter importance, sensitivity profiles + one-factor pairs, correlations, pairwise interactions - all with minimum-sample/confidence warnings | done |
+| `analytics/tradeoffs.py`, `recommendations.py` | Pareto trade-off explanations; grounded, non-causal, deterministic recommendation engine | done |
+| `analytics/experiments.py`, `regression.py`, `study_analytics.py` | Experiment comparison; configurable regression detector; study-level run/cache/persist of analyses | done |
 | `service.py` | Orchestration: baseline -> loop -> validation -> single holdout -> report -> gated export | done |
 | `persistence/` | SQLAlchemy models, `Database`, `Repository`, immutability guards | done (SQLite) |
-| `api/app.py` | FastAPI app, structured errors, optional API key | done (subset) |
-| `cli.py`, `demo.py` | `ragoptima demo / serve / params / algorithms`, shared demo wiring | done |
+| `api/app.py` | FastAPI app, structured errors, optional API key, analytics/comparison/prompt endpoints | done (subset) |
+| `cli.py`, `demo.py` | `ragoptima demo / serve / analyze / params / algorithms`, shared demo wiring | done |
 
 ## 3. Key design decisions
 
@@ -192,6 +197,13 @@ is explicitly illustrative.
 `GET /api/optimization/{id}[/trials|/best-trials|/pareto-frontier|/comparison]`,
 `GET /api/reports/{id}`, `POST /api/optimization/{id}/export` (needs `approved_by` and a holdout
 evaluation; returns the configuration, applies nothing). Errors: `{"error": {"code", "message"}}`.
+
+Analytics (phases 6-7, train-partition data only; details in [docs/ANALYTICS.md](docs/ANALYTICS.md)):
+`GET /api/optimization/{id}/parameter-importance|sensitivity|correlations|interactions|tradeoffs|recommendations`,
+`GET /api/optimization/{id}/analyses`, `GET /api/analyses/{id}`,
+`POST|GET /api/reports/{id}/analytics`, `POST|GET /api/comparisons[/{id}]`,
+`GET /api/prompt-optimizers`, `POST /api/prompt-optimizers/select`. Results are stored in the
+append-only `analysis_results` / `comparisons` tables and served from storage on identical requests.
 Optional `X-API-Key` auth (`/health` stays open). Pagination/sorting/filtering on trials.
 
 ## 7. Persistence and PostgreSQL
@@ -227,18 +239,23 @@ for usage; `tests/test_ragas_evaluator.py` covers everything that doesn't requir
   trials: not built. Optimization via the API is synchronous; execution is sequential.
   (`OptimizationService.cancel()` exists and is tested at service level only.)
 - **LangChain and LlamaIndex adapters, black-box HTTP adapter, OpenAI/Azure/HF providers,
-  DSPy prompt optimization, live-LLM demo:** only the `RAGAdapter` extension point exists.
+  live-LLM demo:** only the `RAGAdapter` extension point exists. DSPy prompt optimization is a
+  seam only (`optimization/prompt_optimizer.py`): reported unavailable without the `dspy` extra
+  *and* a compile bridge; no DSPy run was performed.
 - **Evaluators:** an opt-in LLM-as-judge evaluator exists (section 8, RAGAS-based) but is not
   wired into the demo/API/search loop by default; no semantic-similarity metric, judge
   calibration, human review or evaluator-disagreement reporting.
 - **Registry coverage:** 13 of the spec's ~40 parameters; the rest are listed as unsupported by
   the synthetic adapter. Search-space/dataset CRUD, CSV/JSON/JSONL import, dataset versioning
   APIs, and applications/search-space/configuration-version REST endpoints are not built.
-- **Analytics:** no parameter-importance / sensitivity / SHAP module, no recommendation engine,
-  no plots.
+- **Analytics:** parameter importance, sensitivity, correlations, interactions, trade-off
+  explanations, recommendations, comparisons and the configurable regression detector exist
+  (docs/ANALYTICS.md) but: no SHAP/fANOVA (a numpy random-forest surrogate and variance-explained
+  are used instead), pairwise interactions only, no plots, associations not causal effects, and
+  small studies rarely yield significant parameter-level findings (the engine says so).
 - **Security/governance:** no RBAC/tenants/orgs, rate limiting, SSRF guard (no outbound
   connectors exist yet), encryption of connection secrets, audit trail, PII redaction.
-- **Database:** no Alembic migrations, most of the spec's ~50 tables absent (ten tables exist).
+- **Database:** no Alembic migrations, most of the spec's ~50 tables absent (twelve tables exist).
 - **Observability:** standard `logging` only (no OpenTelemetry), no GitHub Actions.
 - **Docs:** README, ARCHITECTURE and IMPLEMENTATION_PLAN only (no API/DEVELOPMENT/SECURITY/...).
 - Docker artefacts were written but **not built or run** in this environment.
