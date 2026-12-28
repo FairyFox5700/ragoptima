@@ -36,16 +36,21 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from ragoptima.catalog.errors import DomainError
 from ragoptima.observability.telemetry import Telemetry, get_telemetry
 from ragoptima.optimization.engine import Algorithm
 from ragoptima.orchestration.jobs import JobStatus, JobStore, LeaseLost
 from ragoptima.security.audit import AuditLog
 from ragoptima.service import OptimizationService, OptimizationSpec
 from ragoptima.settings import PlatformSettings
+from ragoptima.targets import TargetSelection
 
 log = logging.getLogger("ragoptima.executor")
 
 ServiceFactory = Callable[[], OptimizationService]
+# (tenant id, default service, selection) -> service bound to the registered application /
+# dataset / search space named by the job's spec
+TargetResolver = Callable[[str, OptimizationService, TargetSelection], OptimizationService]
 
 
 class Outcome(StrEnum):
@@ -71,8 +76,10 @@ def default_owner() -> str:
 class JobExecutor:
     def __init__(self, store: JobStore, service_factory: ServiceFactory,
                  settings: PlatformSettings, audit: AuditLog | None = None,
-                 telemetry: Telemetry | None = None, owner: str | None = None) -> None:
+                 telemetry: Telemetry | None = None, owner: str | None = None,
+                 target_resolver: TargetResolver | None = None) -> None:
         self.store = store
+        self.target_resolver = target_resolver
         self.service_factory = service_factory
         self.settings = settings
         self.audit = audit
@@ -133,6 +140,22 @@ class JobExecutor:
         job_id = job["id"]
         spec = OptimizationSpec.model_validate(self.store.spec(job_id))
         svc = self.service_factory()
+        try:
+            if spec.target is not None and not spec.target.is_empty():
+                if self.target_resolver is None:
+                    raise ValueError("this worker cannot resolve registered applications, "
+                                     "datasets or search spaces (no catalog configured)")
+                # a fresh adapter per attempt, built for the job's own tenant
+                svc = self.target_resolver(job["tenant_id"], svc, spec.target)
+            return self._execute_with(job, lost, spec, svc)
+        finally:
+            closer = getattr(svc, "close", None)
+            if callable(closer):
+                closer()
+
+    def _execute_with(self, job: dict[str, Any], lost: threading.Event,
+                      spec: OptimizationSpec, svc: OptimizationService) -> RunReport:
+        job_id = job["id"]
         state: dict[str, Any] = {"paused": False, "cancelled": False, "n": 0, "best": None}
 
         def on_trial(ev: dict[str, Any]) -> None:
@@ -232,7 +255,7 @@ class JobExecutor:
 
     def _handle_failure(self, job: dict[str, Any], exc: Exception) -> RunReport:
         job_id = job["id"]
-        permanent = isinstance(exc, (ValueError, ValidationError))
+        permanent = isinstance(exc, (ValueError, ValidationError, DomainError))
         msg = f"{type(exc).__name__}: {exc}"
         log.warning("job %s attempt %s failed (%s): %s", job_id, job["attempt"],
                     "permanent" if permanent else "transient", msg)

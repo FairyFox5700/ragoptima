@@ -47,7 +47,8 @@ def test_create_all_creates_every_table_and_explicit_constraint_names():
     assert EXPECTED_TABLES <= set(insp.get_table_names())
     uniques = {u["name"] for t in ("applications", "datasets", "search_spaces", "dataset_version_links")
                for u in insp.get_unique_constraints(t)}
-    assert {"uq_applications_name", "uq_datasets_name", "uq_search_spaces_name", "uq_dataset_version_links"} <= uniques
+    assert {"uq_applications_tenant_name", "uq_datasets_tenant_name", "uq_search_spaces_tenant_name",
+            "uq_dataset_version_links"} <= uniques
 
 
 def test_models_are_portable_types_only():

@@ -9,10 +9,20 @@ from fastapi.responses import JSONResponse, PlainTextResponse, Response
 
 from ragoptima.catalog.container import Catalog
 from ragoptima.catalog.pagination import MAX_LIMIT, PageParams
+from ragoptima.persistence.platform_models import DEFAULT_TENANT
+
+
+def request_tenant(request: Request) -> str:
+    """The caller's tenant, taken from the authenticated principal (never from a header)."""
+    principal = getattr(request.state, "principal", None)
+    tenant = getattr(principal, "tenant_id", None)
+    return tenant if isinstance(tenant, str) and tenant else DEFAULT_TENANT
 
 
 def get_catalog(request: Request) -> Catalog:
-    return request.app.state.catalog  # type: ignore[no-any-return]
+    """The catalog view of the caller's tenant (own records + read-only built-ins)."""
+    root: Catalog = request.app.state.catalog
+    return root.for_tenant(request_tenant(request))
 
 
 def require_key(request: Request) -> None:

@@ -36,10 +36,16 @@ class ConfigurationService:
     def _baseline(self, baseline: dict[str, Any] | None, baseline_config_id: str | None) -> dict[str, Any] | None:
         if baseline_config_id:
             try:
-                return dict(self.repo.get_snapshot(baseline_config_id).values)
+                return dict(self._visible_snapshot(baseline_config_id).values)
             except KeyError:
                 raise NotFoundError(f"baseline configuration {baseline_config_id!r} not found") from None
         return baseline
+
+    def _visible_snapshot(self, config_id: str) -> ConfigSnapshot:
+        """Snapshot by id, but only when the bound tenant owns it (``KeyError`` otherwise)."""
+        if not self.catalog.configuration_visible(config_id):
+            raise KeyError(config_id)
+        return self.repo.get_snapshot(config_id)
 
     def validate(self, values: dict[str, Any], *, application_id: str | None = None,
                  baseline: dict[str, Any] | None = None,
@@ -67,13 +73,13 @@ class ConfigurationService:
         parent: ConfigSnapshot | None = None
         if parent_id:
             try:
-                parent = self.repo.get_snapshot(parent_id)
+                parent = self._visible_snapshot(parent_id)
             except KeyError:
                 raise NotFoundError(f"parent configuration {parent_id!r} not found") from None
         scope = self.connectors.registry_for(application_id)
         snap = ConfigSnapshot.create(scope, values, description=description, parent=parent)
         self.repo.save_snapshot(snap)
-        self.catalog.set_configuration_meta(snap.config_id, name=name, application_id=application_id,
+        self.catalog.add_configuration_meta(snap.config_id, name=name, application_id=application_id,
                                             tags=sorted(set(tags or [])))
         out = self._view(snap)
         out["warnings"] = report.warnings
@@ -93,7 +99,7 @@ class ConfigurationService:
 
     def get_snapshot(self, config_id: str) -> ConfigSnapshot:
         try:
-            return self.repo.get_snapshot(config_id)
+            return self._visible_snapshot(config_id)
         except KeyError:
             raise NotFoundError(f"configuration {config_id!r} not found") from None
 
@@ -117,15 +123,19 @@ class ConfigurationService:
     def update_meta(self, config_id: str, *, name: str | None, tags: list[str] | None) -> dict[str, Any]:
         self.get_snapshot(config_id)
         cur = self.catalog.get_configuration_meta(config_id)
-        self.catalog.set_configuration_meta(
-            config_id, name=name if name is not None else cur["name"],
-            application_id=cur["application_id"],
-            tags=sorted(set(tags)) if tags is not None else cur["tags"])
+        try:
+            self.catalog.set_configuration_meta(
+                config_id, name=name if name is not None else cur["name"],
+                application_id=cur["application_id"],
+                tags=sorted(set(tags)) if tags is not None else cur["tags"])
+        except KeyError:
+            raise NotFoundError(f"configuration {config_id!r} not found") from None
         return self.get(config_id)
 
     def history(self, config_id: str) -> list[dict[str, Any]]:
         self.get_snapshot(config_id)
-        return [self._view(s) for s in self.repo.snapshot_history(config_id)]
+        return [self._view(s) for s in self.repo.snapshot_history(config_id)
+                if self.catalog.configuration_visible(s.config_id)]
 
     def diff(self, a_id: str, b_id: str) -> dict[str, Any]:
         a, b = self.get_snapshot(a_id), self.get_snapshot(b_id)

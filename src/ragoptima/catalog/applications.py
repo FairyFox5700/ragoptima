@@ -75,10 +75,13 @@ class ConnectorService:
         try:
             self.repo.get_application(DEMO_APPLICATION_ID)
         except KeyError:
-            self.repo.create_application(
-                name=DEMO_APPLICATION_NAME, type="synthetic", app_id=DEMO_APPLICATION_ID,
-                description="Deterministic simulated legal RAG used by the demo (SIMULATED).",
-                spec={}, spec_hash=hash_values({}), builtin=True)
+            try:
+                self.repo.create_application(
+                    name=DEMO_APPLICATION_NAME, type="synthetic", app_id=DEMO_APPLICATION_ID,
+                    description="Deterministic simulated legal RAG used by the demo (SIMULATED).",
+                    spec={}, spec_hash=hash_values({}), builtin=True)
+            except DuplicateNameError:
+                pass  # another process seeded it first
 
     def _normalize(self, type_: str, spec: dict[str, Any]) -> dict[str, Any]:
         """Validate ``spec`` for ``type_`` and return its canonical dict form."""

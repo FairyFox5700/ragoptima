@@ -128,10 +128,14 @@ class DatasetService:
         try:
             self.catalog.get_dataset(DEMO_DATASET_ID)
         except KeyError:
-            self.catalog.create_dataset(
-                name="demo-synthetic-legal", description="Synthetic legal QA dataset (SIMULATED).",
-                tags=["demo", "synthetic"], content_hash=version.content_hash, source="builtin",
-                builtin=True, dataset_id=DEMO_DATASET_ID)
+            try:
+                self.catalog.create_dataset(
+                    name="demo-synthetic-legal",
+                    description="Synthetic legal QA dataset (SIMULATED).",
+                    tags=["demo", "synthetic"], content_hash=version.content_hash,
+                    source="builtin", builtin=True, dataset_id=DEMO_DATASET_ID)
+            except DuplicateNameError:
+                pass  # another process seeded it first
 
     def _meta(self, dataset_id: str) -> dict[str, Any]:
         try:

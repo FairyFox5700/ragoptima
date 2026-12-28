@@ -26,6 +26,7 @@ from ragoptima.persistence.models import (
     TrialCaseRow,
     TrialRow,
 )
+from ragoptima.persistence.platform_models import DEFAULT_TENANT, ResourceOwnerRow
 
 
 class ImmutableRecordError(RuntimeError):
@@ -172,6 +173,66 @@ class Repository:
         with self.db.session() as ses:
             return [_study_dict(r) for r in
                     ses.scalars(select(StudyRow).order_by(StudyRow.created_at)).all()]
+
+    STUDY_SORT = ("created_at", "updated_at", "name", "status")
+
+    def list_studies_page(self, *, tenant_id: str | None, status: str | None = None,
+                          algorithm: str | None = None, q: str | None = None,
+                          sort: str = "created_at", descending: bool = True, limit: int = 50,
+                          offset: int = 0) -> tuple[list[dict[str, Any]], int]:
+        """One page of studies, newest first by default.
+
+        ``tenant_id`` restricts to the studies that tenant owns (a study without an ownership
+        row belongs to the ``default`` tenant); ``None`` lists every tenant's studies (platform
+        admins only - the caller decides). Items carry the study metadata and a compact result
+        summary, never trial rows, the full spec or any per-case data."""
+        from sqlalchemy import and_
+
+        if sort not in self.STUDY_SORT:
+            raise ValueError(f"cannot sort by {sort!r}; choose from {sorted(self.STUDY_SORT)}")
+        owner = ResourceOwnerRow
+        stmt = select(StudyRow, func.coalesce(owner.tenant_id, DEFAULT_TENANT)).outerjoin(
+            owner, and_(owner.resource_type == "study", owner.resource_id == StudyRow.id))
+        if tenant_id is not None:
+            stmt = stmt.where(func.coalesce(owner.tenant_id, DEFAULT_TENANT) == tenant_id)
+        if status:
+            stmt = stmt.where(StudyRow.status == status)
+        if algorithm:
+            stmt = stmt.where(StudyRow.algorithm == algorithm)
+        if q:
+            like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            stmt = stmt.where(StudyRow.name.ilike(like, escape="\\"))
+        col = getattr(StudyRow, sort)
+        ordered = stmt.order_by(col.desc() if descending else col.asc(), StudyRow.id)
+        with self.db.session() as ses:
+            total = int(ses.scalar(select(func.count()).select_from(
+                stmt.order_by(None).subquery())) or 0)
+            rows = ses.execute(ordered.limit(limit).offset(offset)).all()
+            ids = [r.id for r, _ in rows]
+            counts = dict(ses.execute(select(TrialRow.study_id, func.count()).where(
+                TrialRow.study_id.in_(ids)).group_by(TrialRow.study_id)).all()) if ids else {}
+            items = []
+            for r, owner_tenant in rows:
+                summ = r.summary_json or {}
+                spec = r.spec_json or {}
+                resolved = spec.get("resolved") or {}
+                items.append({
+                    "id": r.id, "name": r.name, "algorithm": r.algorithm, "status": r.status,
+                    "stop_reason": r.stop_reason, "simulated": r.simulated,
+                    "tenant_id": owner_tenant,
+                    "created_at": r.created_at.isoformat(), "updated_at": r.updated_at.isoformat(),
+                    "n_trials": int(counts.get(r.id, 0)),
+                    "application_id": resolved.get("application_id"),
+                    "dataset_id": resolved.get("dataset_id"),
+                    "dataset_version": resolved.get("dataset_version"),
+                    "search_space_id": resolved.get("search_space_id"),
+                    "baseline_score": summ.get("baseline_score"),
+                    "winner_validation_score": summ.get("winner_validation_score"),
+                    "holdout_improvement": summ.get("holdout_improvement"),
+                    "verdict": (summ.get("verdict") or {}).get("level"),
+                    "links": {"self": f"/api/optimization/{r.id}",
+                              "report": f"/api/reports/{r.id}"}})
+        return items, total
 
     def set_study_status(self, study_id: str, status: str, stop_reason: str | None = None,
                          summary: dict[str, Any] | None = None) -> None:

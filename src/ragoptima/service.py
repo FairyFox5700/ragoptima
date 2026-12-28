@@ -53,8 +53,10 @@ from ragoptima.optimization.prompt_optimizer import (
     get_prompt_optimizer,
 )
 from ragoptima.optimization.search_space import SearchSpace
+from ragoptima.optimization.search_space_analysis import analyze_search_space
 from ragoptima.persistence.repository import Repository
 from ragoptima.synthetic.corpus import SIMULATION_NOTICE, SyntheticWorld
+from ragoptima.targets import StudyTarget, TargetSelection
 
 log = logging.getLogger("ragoptima.service")
 
@@ -81,6 +83,11 @@ class OptimizationSpec(BaseModel):
     # Optional richer detector (per-metric rules, bootstrap confirmation, slices). When set it
     # replaces the point-estimate thresholds for the holdout regression check.
     regression_config: RegressionConfig | None = None
+    # Optional ids of a registered application / imported dataset / saved search space (see
+    # ``ragoptima.targets``). ``None`` = the built-in simulated demo. ``resolved`` is filled in by
+    # the service with what the ids resolved to (reproducibility record, also used by analytics).
+    target: TargetSelection | None = None
+    resolved: dict[str, Any] | None = None
 
 
 class OptimizationResult(BaseModel):
@@ -105,34 +112,61 @@ class OptimizationService:
         self,
         world: SyntheticWorld,
         repo: Repository,
-        adapter_factory: Callable[[SyntheticWorld], RAGAdapter],
+        adapter_factory: Callable[[SyntheticWorld], RAGAdapter] | None,
         optuna_storage_dir: Path | str | None = None,
         pricing: PricingTable | None = None,
         registry: ConfigurationRegistry | None = None,
         k: int = 5,
         optuna_storage_url: str | None = None,
+        target: StudyTarget | None = None,
     ) -> None:
         self.world = world
         self.repo = repo
-        self.registry = registry or default_registry()
+        self.target = target
         self.pricing = pricing or PricingTable()
-        self.adapter = adapter_factory(world)
+        if target is not None:
+            # a registered application / imported dataset: the application's own registry and
+            # adapter (already connected) and the dataset version the study will use
+            self.registry = target.registry
+            self.adapter = target.adapter
+            self.dataset = target.dataset
+        else:
+            if adapter_factory is None:
+                raise ValueError("adapter_factory is required without a resolved target")
+            self.registry = registry or default_registry()
+            self.adapter = adapter_factory(world)
+            self.dataset = world.dataset
         self.runner = ExperimentRunner(self.adapter, default_evaluators(), self.pricing, k=k)
-        self.partitioned = PartitionedDataset(world.dataset)
+        self.partitioned = PartitionedDataset(self.dataset)
         self.optuna_storage_dir = Path(optuna_storage_dir) if optuna_storage_dir else None
         # Shared Optuna storage (e.g. a dedicated PostgreSQL database) lets any worker resume
         # any study. It must NOT be the application database: Optuna owns its own tables.
         self.optuna_storage_url = optuna_storage_url
         self.simulated = bool(self.adapter.get_capabilities().simulated)
-        self.repo.save_dataset_version(world.dataset)
+        self.repo.save_dataset_version(self.dataset)
         # Metadata only (case id -> category): used for per-slice regression checks; never the
         # questions/answers, and not routed through the audited holdout accessor on purpose.
         self.analytics = StudyAnalytics(
-            self.repo, self.registry, {c.id: c.category for c in world.dataset.cases})
+            self.repo, self.registry, {c.id: c.category for c in self.dataset.cases})
         self._engine: OptimizationEngine | None = None
         self._cancel = False
 
     # ------------------------------------------------------------ helpers
+    def for_target(self, target: StudyTarget) -> OptimizationService:
+        """A service over a resolved registered target, sharing this service's repository,
+        pricing and Optuna storage. Never share the result between threads (the adapter is
+        stateful); call :meth:`close` when finished."""
+        return OptimizationService(
+            world=self.world, repo=self.repo, adapter_factory=None,
+            optuna_storage_dir=self.optuna_storage_dir, pricing=self.pricing,
+            k=self.runner.k, optuna_storage_url=self.optuna_storage_url, target=target)
+
+    def close(self) -> None:
+        """Release adapter resources (pooled HTTP connections of a black-box connector)."""
+        closer = getattr(self.adapter, "close", None)
+        if callable(closer):
+            closer()
+
     def cancel(self) -> None:
         self._cancel = True
         if self._engine is not None:
@@ -170,6 +204,12 @@ class OptimizationService:
             kind="baseline", partition="train", study_id=study_id, config_id=snap.config_id,
             aggregate=res.aggregate, case_evaluations=res.case_evaluations, cost=res.cost,
             simulated=res.simulated)
+        if res.failed and self.target is not None:
+            # a registered application that cannot answer its own baseline: stop before any
+            # trial is paid for (the failed evaluation stays on record as evidence)
+            if study_id is not None:
+                self.repo.set_study_status(study_id, "failed", stop_reason="baseline_failed")
+            raise AdapterError(f"baseline evaluation failed: {res.failure_reason}")
         return self.repo.get_evaluation(eid)
 
     # ------------------------------------------------------------ main entry points
@@ -177,20 +217,77 @@ class OptimizationService:
                          on_trial: Callable[[dict[str, Any]], None] | None = None,
                          on_study_created: Callable[[str], None] | None = None,
                          ) -> OptimizationResult:
-        base_cfg = spec.base_config or self.registry.defaults()
-        errors = spec.search_space.validate(
-            self.registry, supported=set(self.adapter.get_capabilities().supported_parameters))
-        if errors:
-            raise ValueError("invalid search space: " + "; ".join(errors))
+        base_cfg = spec.base_config or (dict(self.target.base_config) if self.target is not None
+                                        else self.registry.defaults())
+        spec = self._preflight(spec, base_cfg)  # everything that can be refused before any spend
         snap = self.baseline_snapshot(base_cfg)
         study_id = self.repo.create_study(
             name=spec.name, algorithm=spec.algorithm.value, spec=spec.model_dump(mode="json"),
-            baseline_config_id=snap.config_id, dataset_key=self.world.dataset.content_hash,
+            baseline_config_id=snap.config_id, dataset_key=self.dataset.content_hash,
             simulated=self.simulated)
         if on_study_created is not None:  # lets a job runner persist the id before any spend
             on_study_created(study_id)
         baseline_eval = self.run_baseline(study_id=study_id, config=snap.values)
+        self._check_cost_enforceable(study_id, spec, baseline_eval)
         return self._search_and_finalize(study_id, spec, snap, baseline_eval, on_trial)
+
+    def _preflight(self, spec: OptimizationSpec, base_cfg: Mapping[str, Any]) -> OptimizationSpec:
+        """Validate search space, baseline configuration, dataset partitions and (for a
+        registered application) the application's real capabilities - *before* any spend.
+        An unsupported parameter is a refusal, never something that is silently not applied."""
+        caps = self.adapter.get_capabilities()
+        errors = spec.search_space.validate(self.registry, supported=set(caps.supported_parameters))
+        if self.target is None:
+            if errors:
+                raise ValueError("invalid search space: " + "; ".join(errors))
+            return spec
+        analysis = analyze_search_space(spec.search_space, self.registry, caps, base_cfg)
+        errors = [*errors, *(e for e in analysis.errors if e not in errors)]
+        for pid in spec.search_space.parameters:
+            if self.registry.has(pid):
+                continue
+            # not part of this application's own parameter set: say *why*, not just "unknown"
+            errors = [e for e in errors if e != f"{pid}: unknown parameter"]
+            if pid in caps.unsupported_parameters:
+                why = caps.unsupported_reasons.get(pid, "it is not configurable in this application")
+                errors.append(f"{pid}: not supported by this application ({why}); it cannot be "
+                              "optimized through this integration")
+            else:
+                errors.append(f"{pid}: unknown parameter")
+        if errors:
+            raise ValueError("invalid search space: " + "; ".join(errors))
+        base_errors = [f"{k}: not supported by this application"
+                       for k in sorted(base_cfg) if k not in caps.supported_parameters]
+        if not base_errors:
+            outcome = self.adapter.validate_configuration(base_cfg)
+            base_errors = list(outcome.errors) if not outcome.valid else []
+        if base_errors:
+            raise ValueError("invalid base configuration: " + "; ".join(base_errors))
+        for part in ("train", "validation", "holdout"):
+            if not self.dataset.partitions.get(part):
+                raise ValueError(
+                    f"dataset version has no cases in the {part!r} partition; optimization "
+                    "needs train (optimizer feedback), validation (selection) and holdout "
+                    "(one final check)")
+        warnings = list(self.target.warnings) + list(analysis.warnings)
+        warnings += [n for n in caps.notes if n not in warnings]
+        resolved = {**self.target.describe(), "warnings": warnings}
+        return spec.model_copy(update={"resolved": resolved})
+
+    def _check_cost_enforceable(self, study_id: str, spec: OptimizationSpec,
+                                baseline_eval: Mapping[str, Any]) -> None:
+        """A cost budget cannot be enforced against an application that reports no token usage;
+        refuse to run a study whose *only* hard limit that is, instead of looping unbounded."""
+        b = spec.budget
+        if b.max_cost is None or baseline_eval["aggregate"].metrics.get("total_cost") is not None:
+            return
+        if b.max_trials is None and b.max_seconds is None:
+            self.repo.set_study_status(study_id, "failed", stop_reason="cost_unmeasurable")
+            raise ValueError(
+                "max_cost cannot be enforced: the application reports no token usage, so its cost "
+                "is undefined. Add max_trials or max_seconds as a hard limit.")
+        log.warning("study %s: max_cost is not enforceable (application reports no token usage)",
+                    study_id)
 
     def resume_study(self, study_id: str, budget: Budget | None = None,
                      on_trial: Callable[[dict[str, Any]], None] | None = None) -> OptimizationResult:
@@ -198,6 +295,13 @@ class OptimizationService:
         spec = OptimizationSpec.model_validate(study["spec"])
         if budget is not None:
             spec = spec.model_copy(update={"budget": budget})
+        if study["dataset_key"] != self.dataset.content_hash:
+            raise ValueError(f"study {study_id} ran on a different dataset version than the one "
+                             "this service is bound to; refusing to mix datasets")
+        old_hash = (spec.resolved or {}).get("application_hash")
+        if self.target is not None and old_hash and old_hash != self.target.application_hash:
+            raise ValueError(f"the application definition changed since study {study_id} "
+                             "started; refusing to continue it against a different application")
         snap = self.repo.get_snapshot(study["baseline_config_id"])
         baselines = self.repo.list_evaluations(study_id=study_id, kind="baseline")
         if not baselines:

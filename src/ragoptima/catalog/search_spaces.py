@@ -11,7 +11,12 @@ from pydantic import ValidationError
 
 from ragoptima.adapters.base import Capabilities
 from ragoptima.catalog.applications import ConnectorService
-from ragoptima.catalog.errors import ConflictError, NotFoundError, ValidationFailedError
+from ragoptima.catalog.errors import (
+    ConflictError,
+    NotFoundError,
+    ReadOnlyError,
+    ValidationFailedError,
+)
 from ragoptima.catalog.pagination import PageParams, page_of
 from ragoptima.catalog.parameters import ParameterService
 from ragoptima.config.io import (
@@ -137,6 +142,9 @@ class SearchSpaceService:
                application_id: str | None = None, clear_application: bool = False,
                definition: dict[str, Any] | None = None, note: str = "") -> dict[str, Any]:
         cur = self.get(space_id, analyze=False)
+        if cur.get("builtin"):
+            raise ReadOnlyError("the built-in demo search space cannot be modified; "
+                                "create your own search space")
         new_app = None if clear_application else (application_id or cur["application_id"])
         if application_id:
             self._check_application(application_id)
@@ -156,6 +164,8 @@ class SearchSpaceService:
         return self.get(space_id)
 
     def delete(self, space_id: str) -> None:
+        if self.get(space_id, analyze=False).get("builtin"):
+            raise ReadOnlyError("the built-in demo search space cannot be deleted")
         try:
             self.catalog.delete_search_space(space_id)
         except KeyError:
