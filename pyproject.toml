@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "ragoptima"
 version = "0.1.0"
-description = "Autonomous RAG optimization, evaluation and experimentation platform (backend milestone 1)"
+description = "Autonomous RAG optimization, evaluation and experimentation platform"
 requires-python = ">=3.12"
 dependencies = [
   "fastapi",
@@ -16,6 +16,16 @@ dependencies = [
   "pyyaml",
   "httpx",
   "uvicorn",
+  # platform / infra: orchestration, persistence, security, observability
+  "alembic",
+  "celery",
+  "redis",
+  "psycopg[binary]",
+  "cryptography",
+  "opentelemetry-api",
+  "opentelemetry-sdk",
+  "opentelemetry-exporter-otlp-proto-http",
+  "opentelemetry-instrumentation-fastapi",
 ]
 
 [project.optional-dependencies]
@@ -34,6 +44,9 @@ pythonpath = ["src"]
 testpaths = ["tests"]
 addopts = "-q -p no:cacheprovider"
 filterwarnings = ["ignore::optuna.exceptions.ExperimentalWarning"]
+markers = [
+  "integration: starts a real PostgreSQL (pgserver) or Redis (redislite); skipped when unavailable",
+]
 
 [tool.coverage.run]
 source = ["src/ragoptima"]
@@ -41,13 +54,25 @@ source = ["src/ragoptima"]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+extend-exclude = ["src/ragoptima/persistence/migrations/versions"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
 ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+# milestone-1 tests use `a; b` one-liners and broad pytest.raises(Exception)
+"tests/*" = ["E702", "B017", "B023", "B018"]
+"scripts/*" = ["B023"]
 
 [tool.mypy]
 python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
 mypy_path = "src"
+exclude = ["src/ragoptima/persistence/migrations/versions/"]
+
+[[tool.mypy.overrides]]
+# optional extras / untyped third-party packages
+module = ["ragas.*", "langchain_ollama.*", "celery.*", "kombu.*", "billiard.*", "fakeredis.*", "pgserver.*"]
+ignore_missing_imports = true

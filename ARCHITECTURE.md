@@ -183,7 +183,7 @@ ids and confidence) plus fabricated-citation and answered-an-unanswerable checks
 lexical heuristic, **not** an LLM judge. Cost uses a configurable `PricingTable` whose default
 is explicitly illustrative.
 
-## 6. API surface (implemented subset)
+## 6. API surface (implemented subset; full reference in [docs/API.md](docs/API.md))
 
 `GET /health`, `GET /api/application/capabilities`, `GET /api/configurations/parameters`,
 `POST /api/configurations/validate`, `GET /api/datasets/demo/statistics`,
@@ -192,15 +192,25 @@ is explicitly illustrative.
 `GET /api/optimization/{id}[/trials|/best-trials|/pareto-frontier|/comparison]`,
 `GET /api/reports/{id}`, `POST /api/optimization/{id}/export` (needs `approved_by` and a holdout
 evaluation; returns the configuration, applies nothing). Errors: `{"error": {"code", "message"}}`.
-Optional `X-API-Key` auth (`/health` stays open). Pagination/sorting/filtering on trials.
+Pagination/sorting/filtering on trials. The platform layer (section 10) adds background jobs
+(`/api/jobs/...`), API keys, connection settings, audit, `/health/live`, `/health/ready`, and
+puts every route behind authentication/RBAC/tenant checks when `auth_mode=api_key`.
 
 ## 7. Persistence and PostgreSQL
 
 Local default: SQLite (`./data/ragoptima.db`). Models use only portable types (`JSON`, `String`,
-`Float`, `Boolean`, `DateTime`) with UUID string keys and foreign keys, so the same models are
-intended to run on PostgreSQL (`postgresql+psycopg://...`) with `JSON` -> `JSONB`.
-**Not verified:** no PostgreSQL driver is pinned, the schema is created with `create_all`, and
-there are **no Alembic migrations**. Treat PostgreSQL as a documented target, not a tested one.
+`Float`, `Boolean`, `DateTime`) with UUID string keys and foreign keys. **PostgreSQL 16 is
+verified** (psycopg 3 driver pinned and shipped; schema, migrations, concurrent job claims, the
+audit chain and complete studies run against a real server in `tests/test_integration_postgres.py`
+and `tests/test_full_stack_e2e.py`). Columns use the generic `JSON` type (PostgreSQL `json`, not
+`jsonb`): deliberate, since nothing queries inside the documents yet.
+
+Schema management: **Alembic** migrations ship inside the package
+(`persistence/migrations/`, revisions `0001` core, `0002` platform); `ragoptima db upgrade`
+applies them, `ragoptima db check` fails on drift, and `create_all` remains only for
+SQLite dev/test. Optuna storage is per-study SQLite by default or, for multi-worker
+deployments, a **dedicated** PostgreSQL database (`RAGOPTIMA_OPTUNA_STORAGE_URL`) - Optuna's
+own `studies`/`trials` tables collide with ours otherwise.
 
 ## 8. Optional LLM-judge evaluator (RAGAS)
 
@@ -223,9 +233,8 @@ for usage; `tests/test_ragas_evaluator.py` covers everything that doesn't requir
 ## 9. Not built (be aware)
 
 - **Frontend** (Next.js dashboard, all 11 pages): not started.
-- **Celery / Redis / background workers**, pause/resume/cancel *API* endpoints, parallel
-  trials: not built. Optimization via the API is synchronous; execution is sequential.
-  (`OptimizationService.cancel()` exists and is tested at service level only.)
+- **Parallel trials within one study** (Optuna `constant_liar`): not built; trials of a study
+  run sequentially. Concurrency is across jobs (section 10).
 - **LangChain and LlamaIndex adapters, black-box HTTP adapter, OpenAI/Azure/HF providers,
   DSPy prompt optimization, live-LLM demo:** only the `RAGAdapter` extension point exists.
 - **Evaluators:** an opt-in LLM-as-judge evaluator exists (section 8, RAGAS-based) but is not
@@ -236,9 +245,66 @@ for usage; `tests/test_ragas_evaluator.py` covers everything that doesn't requir
   APIs, and applications/search-space/configuration-version REST endpoints are not built.
 - **Analytics:** no parameter-importance / sensitivity / SHAP module, no recommendation engine,
   no plots.
-- **Security/governance:** no RBAC/tenants/orgs, rate limiting, SSRF guard (no outbound
-  connectors exist yet), encryption of connection secrets, audit trail, PII redaction.
-- **Database:** no Alembic migrations, most of the spec's ~50 tables absent (ten tables exist).
-- **Observability:** standard `logging` only (no OpenTelemetry), no GitHub Actions.
-- **Docs:** README, ARCHITECTURE and IMPLEMENTATION_PLAN only (no API/DEVELOPMENT/SECURITY/...).
-- Docker artefacts were written but **not built or run** in this environment.
+- **Security/governance:** SSO/OIDC, MFA, SSRF guard (no outbound connectors exist yet),
+  database row-level security, field-level encryption of experiment data and write-time PII
+  redaction of stored cases are not built (see docs/SECURITY.md for the exact boundary).
+- **Database:** most of the spec's ~50 tables are absent (12 tables exist: 7 core + 5 platform).
+- **Observability:** traces/metrics are implemented but only exercised against in-memory
+  exporters, never a real OTLP collector.
+- Docker artefacts are statically validated but **not built or run** in this environment.
+
+## 10. Platform layer: orchestration, security, observability
+
+```mermaid
+flowchart TD
+    Client[Client] --> MW[Middleware: request-id · metrics · audit · rate limit]
+    MW --> Guard[Guard: authenticate → RBAC → tenant check]
+    Guard --> H[Handlers<br/>api/app.py + api/platform.py]
+    H -->|sync fallback| SVC[OptimizationService]
+    H -->|submit / pause / resume / cancel| MGR[JobManager]
+    MGR --> STORE[(JobStore<br/>jobs table = source of truth)]
+    MGR -->|dispatch job id| BE{JobBackend}
+    BE -->|inline| EX
+    BE -->|thread pool| EX
+    BE -->|Celery + Redis| W[Worker process]
+    W --> EX[JobExecutor<br/>claim · heartbeat · retry · pause · cancel · recover]
+    EX --> SVC
+    EX --> STORE
+    SVC --> DB[(Application DB<br/>SQLite / PostgreSQL)]
+    SVC --> OPT[(Optuna storage<br/>checkpoint)]
+    BEAT[Celery beat<br/>recover every 60s · retention] --> MGR
+    H --> AUD[(audit_events<br/>hash chain)]
+    EX --> AUD
+    H --> SEC[(connection_settings<br/>Fernet-encrypted)]
+    EX -.spans/metrics.-> OTEL[OpenTelemetry]
+    H -.-> OTEL
+```
+
+Design decisions:
+
+1. **The database is the queue's truth, the broker only delivers ids.** `JobStore.claim` is an
+   atomic `queued → running` compare-and-set that also enforces the global and per-tenant
+   concurrency limits (PostgreSQL: advisory lock). Redelivery, visibility-timeout replays and
+   duplicate sends find a non-queued job and do nothing - at-least-once delivery becomes
+   exactly-once execution.
+2. **Leases, not locks.** A running job heart-beats (`job_heartbeat_seconds`); if it stops for
+   `job_lease_seconds` the recovery pass atomically re-checks staleness and re-queues it
+   (honouring pending pause/cancel and the attempt budget). A worker that lost its lease gets
+   `LeaseLost` on its next write and abandons the attempt without overwriting the new owner.
+3. **Resume = rebuild from checkpoint.** Every trial is persisted (application DB + Optuna)
+   before the next starts. Pause, retry and crash recovery all call
+   `OptimizationService.resume_study`, so completed trials are never re-run and elapsed time,
+   cost and best score carry over.
+4. **Holdout safety beats convenience.** A study whose holdout evaluation exists is never
+   re-finalised after a crash; the job fails loudly instead.
+5. **Grid search is not resumable** (no engine state): pause is refused, a retry starts a fresh
+   study and marks the partial one `superseded`.
+6. **Security is a default, not an opt-in per route.** One global guard + a central route
+   table: unknown mutations need `run`, path-parameter ids are tenant-checked automatically,
+   and foreign resources answer 404.
+7. **Local fallback stays first-class.** Defaults (inline execution, no auth, SQLite)
+   reproduce milestone-1 behaviour; the same executor code path runs in all three backends.
+
+Failure modes and tests: see docs/API.md (job semantics), docs/SECURITY.md (threat model) and
+`tests/test_orchestration.py`, `test_orchestration_real.py`, `test_celery_integration.py`,
+`test_integration_postgres.py`, `test_full_stack_e2e.py` (SIGKILL of a real worker).

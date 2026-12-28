@@ -4,3 +4,10 @@ pytest-cov
 ruff
 mypy
 types-PyYAML
+types-redis
+fakeredis
+pgserver
+redislite
+pip-audit
+bandit
+jsonschema

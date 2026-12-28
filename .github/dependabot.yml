@@ -1,0 +1,19 @@
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule: {interval: weekly}
+    open-pull-requests-limit: 5
+    groups:
+      opentelemetry: {patterns: ["opentelemetry-*"]}
+      celery-stack: {patterns: ["celery", "kombu", "redis", "billiard"]}
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: weekly}
+  - package-ecosystem: docker
+    directory: /
+    schedule: {interval: weekly}
+  # Enable once the frontend lands:
+  # - package-ecosystem: npm
+  #   directory: /frontend
+  #   schedule: {interval: weekly}

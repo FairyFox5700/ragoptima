@@ -1,15 +1,32 @@
 # RAGOptima
 
 Autonomous RAG optimization, evaluation and experimentation platform.
-**This repository holds milestone 1: the backend optimization tracer bullet.** It runs real
-experiments against a *simulated* legal-document RAG, optimizes its configuration with
-random / grid / Optuna TPE / NSGA-II search, and validates the winner once on an untouched
-holdout set. No paid API or network access is needed.
+**This repository holds the backend optimization core (milestone 1) plus the platform layer
+around it**: background experiment orchestration (Celery + Redis, with a synchronous local
+fallback), Alembic migrations for PostgreSQL and SQLite, API-key auth / RBAC / tenant
+isolation, rate limiting, encrypted connection settings, a tamper-evident audit trail,
+PII-redaction and retention seams, OpenTelemetry, health/readiness probes, Docker Compose and
+CI. It runs real experiments against a *simulated* legal-document RAG, optimizes its
+configuration with random / grid / Optuna TPE / NSGA-II search, and validates the winner once
+on an untouched holdout set. No paid API or network access is needed.
 
 > **All demo numbers are SIMULATED** (synthetic corpus, simulated retrieval/generation, latency
 > and cost). They are not production measurements. See [ARCHITECTURE.md](ARCHITECTURE.md) for
-> what is and is not built (no frontend, Celery/Redis, LangChain/LlamaIndex adapters, ...) and
-> [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for the roadmap.
+> what is and is not built and [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for the roadmap.
+
+## Documentation
+
+| Guide | Contents |
+|---|---|
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | setup, tests, migrations, local stack, CI, Docker verification status |
+| [docs/API.md](docs/API.md) | endpoint reference, job state machine, error shape, examples |
+| [docs/CONFIGURATION_GUIDE.md](docs/CONFIGURATION_GUIDE.md) | every `RAGOPTIMA_*` variable, deployment profiles, compose, retention |
+| [docs/OPTIMIZATION_GUIDE.md](docs/OPTIMIZATION_GUIDE.md) | algorithms, budgets, objectives, pause/resume semantics |
+| [docs/EVALUATION_GUIDE.md](docs/EVALUATION_GUIDE.md) | metrics, partitions, verdicts, evaluator limits |
+| [docs/CONNECTOR_GUIDE.md](docs/CONNECTOR_GUIDE.md) | the `RAGAdapter` contract, encrypted credentials, untested integrations |
+| [docs/SECURITY.md](docs/SECURITY.md) | threat model, auth/RBAC/tenancy, audit, PII, deployment checklist |
+| [docs/BENCHMARKS.md](docs/BENCHMARKS.md) | measured platform benchmarks and how to reproduce them |
+| [docs/DEMO.md](docs/DEMO.md) | four demos, including SIGKILL crash recovery |
 
 ## Requirements
 
@@ -83,32 +100,70 @@ curl -X POST http://127.0.0.1:8000/api/optimization/$ID/export \
 ```
 
 `/api/optimization/start` is **synchronous** (the request returns when the study is done) and
-capped at 200 trials. Multi-objective example (NSGA-II): send `"algorithm":"nsga2","mode":null`
-and an `"objectives"` object with at least two objectives.
+capped at 200 trials - the local fallback. Multi-objective example (NSGA-II): send
+`"algorithm":"nsga2","mode":null` and an `"objectives"` object with at least two objectives.
+
+### Background experiments (production path)
+
+```bash
+# single process, no Redis:   RAGOPTIMA_EXECUTION_BACKEND=thread ragoptima serve
+# full topology:              docker compose --profile stack up   (see below)
+curl -X POST localhost:8000/api/jobs/optimization -H "X-API-Key: $KEY" -H 'Idempotency-Key: nightly-1' \
+     -H 'content-type: application/json' -d '{"algorithm":"tpe","max_trials":50,"seed":0}'
+curl localhost:8000/api/jobs/$JOB -H "X-API-Key: $KEY"                    # status + progress
+curl -X POST localhost:8000/api/jobs/$JOB/pause -H "X-API-Key: $KEY"      # also /resume, /cancel
+```
+
+Jobs are idempotent, concurrency-bounded, retried with backoff, pausable/resumable from a
+per-trial checkpoint, and recovered after a worker crash (lease + heartbeat). Execution
+backends: `inline` (synchronous, default), `thread`, `celery`. Details: [docs/API.md](docs/API.md),
+[docs/OPTIMIZATION_GUIDE.md](docs/OPTIMIZATION_GUIDE.md).
+
+### Operations CLI
+
+```bash
+ragoptima db upgrade | current | check | downgrade REV | stamp REV    # Alembic
+ragoptima keys create --tenant default --name first-admin --role admin # bootstrap the first API key
+ragoptima secrets generate-key | rotate
+ragoptima worker | beat                                                # Celery (needs Redis)
+ragoptima jobs list | recover        ragoptima retention [--dry-run]
+python scripts/local_stack.py       # PostgreSQL + Redis + API + worker + beat locally, then a smoke test
+```
 
 ## Tests
 
 ```bash
-python -m pytest                                   # full suite (~13 minutes with coverage; integration tests run real studies)
+python -m pytest                                   # full suite (many minutes: integration tests run real studies, PostgreSQL and Redis)
+python -m pytest -m "not integration"              # skip tests that start PostgreSQL/Redis/process stacks
 python -m pytest tests/test_metrics.py tests/test_config.py   # fast unit slices
 python -m pytest --cov=ragoptima --cov-report=term-missing
+ruff check . && mypy src                           # lint + strict types (CI runs both)
 ```
 
-## Docker (written, not verified in the development environment)
+## Docker (statically validated; not built or run in the development environment)
 
 ```bash
-docker compose up --build             # API on :8000 with a SQLite volume
-docker compose --profile demo run --rm demo
+docker compose up --build                       # local: API on 127.0.0.1:8000, SQLite, no auth
+docker compose --profile demo run --rm demo     # CLI demo
+cp .env.stack.example .env.stack                # replace every CHANGE_ME
+docker compose --profile stack up --build -d    # PostgreSQL + Redis + migrate + API + worker + beat
 ```
 
-The `postgres` profile only starts a database; the app image has no PostgreSQL driver and
-there are no Alembic migrations yet (see ARCHITECTURE.md "Persistence").
+Health checks, `depends_on` ordering (healthy databases, completed migration), a dedicated
+Optuna database, a non-evicting authenticated Redis and hardened app containers are declared.
+The same topology *was* run as local processes against real PostgreSQL 16 and Redis
+(`python scripts/local_stack.py`, `tests/test_full_stack_e2e.py`). See
+[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) §6 for exactly what is and is not verified.
 
 ## Persistence
 
-SQLite by default (`sqlite:///./data/ragoptima.db`; Optuna studies in `data/optuna/`). The
-SQLAlchemy models use portable types so PostgreSQL is the intended production target, but that
-is **untested**.
+SQLite by default (`sqlite:///./data/ragoptima.db`; Optuna studies in `data/optuna/`).
+**PostgreSQL 16** (psycopg 3 driver in the image) is verified for the schema, migrations, job
+claiming under concurrency, the audit chain and full studies; production schemas are managed by
+**Alembic** (`ragoptima db upgrade`, migrations ship in the package, a test fails when models
+and migrations drift). Optuna storage for multi-worker deployments is a *separate* PostgreSQL
+database (`RAGOPTIMA_OPTUNA_STORAGE_URL`). Existing milestone-1 SQLite files can be adopted with
+`ragoptima db stamp 0001 && ragoptima db upgrade`.
 
 ## Optional: LLM-judge evaluator (RAGAS)
 
@@ -123,14 +178,19 @@ ARCHITECTURE.md section 8 for details and caveats.
 
 ```
 src/ragoptima/  adapters/ config/ datasets/ evaluation/ experiments/ optimization/
-                persistence/ analytics/ synthetic/ api/  service.py cli.py demo.py
-tests/          one file per TDD slice (see IMPLEMENTATION_PLAN.md)
+                persistence/ (+migrations/) analytics/ synthetic/ api/ (app, platform)
+                orchestration/ security/ observability/  service.py cli.py demo.py settings.py
+tests/          one file per TDD slice (see IMPLEMENTATION_PLAN.md) + platform/integration tests
+scripts/        smoke_stack.py  local_stack.py  bench_platform.py
+docs/           guides (see Documentation above)     .github/  CI + security workflows
 ```
 
 ## Known limitations
 
-Frontend, Celery/Redis workers, parallel trials, pause/resume/cancel endpoints,
-black-box/LangChain/LlamaIndex adapters, LLM-judge evaluators, parameter-importance and
-recommendation modules, RBAC/rate limiting/SSRF protection, Alembic migrations and
-OpenTelemetry are **not implemented**. In the simulation, "small chunks improve context
-precision" and "hybrid beats dense on recall" do not reproduce (documented in ARCHITECTURE.md).
+Frontend, parallel trials within a study, black-box/LangChain/LlamaIndex adapters and SSRF
+protection (no outbound connectors exist), SSO/OIDC, parameter-importance and recommendation
+modules, and a default-on LLM judge are **not implemented**; Docker artefacts are not run. Grid
+searches cannot be paused/resumed (no checkpoint). Pause/cancel are cooperative at trial
+boundaries. Audit-chain verification detects tampering by anyone who cannot rewrite the whole
+chain, not by a database superuser. In the simulation, "small chunks improve context precision"
+and "hybrid beats dense on recall" do not reproduce (documented in ARCHITECTURE.md).

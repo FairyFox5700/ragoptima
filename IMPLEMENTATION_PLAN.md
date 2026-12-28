@@ -32,7 +32,23 @@ the pipeline algorithms themselves are exercised through them and through `test_
 which was written afterwards). Two assumed landscape effects failed when measured and were
 documented as limitations rather than tuned until they passed.
 
-## Next phases (not started)
+## Platform/infra track (phases 5, 9, 10 - infrastructure portions): DONE on `feat/platform-infra`
+
+| Item | Delivered | Evidence |
+|---|---|---|
+| Phase 5 orchestration | Celery + Redis backend, thread and inline fallbacks; idempotent jobs; bounded global/per-tenant concurrency; retries with backoff; pause/resume/cancel; per-trial checkpoint; lease-based crash recovery; status APIs | `test_orchestration*.py`, `test_celery_integration.py` (real Redis), `test_full_stack_e2e.py` (SIGKILL) |
+| Phase 9 persistence | Alembic migrations (SQLite + PostgreSQL 16), psycopg 3 driver, drift guard | `test_migrations.py`, `test_integration_postgres.py` (real PG16) |
+| Phase 9 security | API keys, RBAC, tenant isolation, rate limiting (local + Redis), Fernet-encrypted connection settings, hash-chained audit trail, PII redaction + retention seams | `test_security.py`, `test_platform_api.py` |
+| Phase 9 observability | OpenTelemetry traces + metrics, structured logs, `/health/live`, `/health/ready` | `test_platform_api.py`, `test_platform_misc.py` |
+| Phase 9 CI/infra | Compose (api, worker, beat, postgres, redis, migrate; profiles, health checks), GitHub Actions (lint, mypy, tests+coverage, migrations on PG, stack smoke, docker, frontend hook, pip-audit, bandit, Trivy, gitleaks, CodeQL), Dependabot | `test_compose.py`, `actionlint`, `scripts/smoke_stack.py` |
+| Phase 10 docs | DEVELOPMENT, API, CONFIGURATION_GUIDE, OPTIMIZATION_GUIDE, EVALUATION_GUIDE, CONNECTOR_GUIDE, SECURITY, BENCHMARKS, DEMO + Mermaid diagrams | `docs/` |
+
+Still open from this track: build/run the Docker image on a real daemon; run the OTLP exporter
+against a real collector; SSO/OIDC; database row-level security; SSE/WebSocket progress
+streaming; parallel trials inside one study; Alembic revisions for tables added by the sibling
+branches (the drift test will force this at merge time).
+
+## Next phases (not started; items 4 and 8 are now covered by the section above)
 
 Ordered by dependency and value; each stays test-first.
 
@@ -65,4 +81,5 @@ Ordered by dependency and value; each stays test-first.
 - [x] Results persisted (SQLite) and studies resumable after restart.
 - [x] API, CLI, Dockerfile/compose, pinned dependencies, README commands.
 - [ ] Docker image build/run **verified** - not verified here.
-- [ ] PostgreSQL run **verified** - not verified here.
+- [x] PostgreSQL run **verified** (platform track): migrations, job claims, audit chain and full
+      studies against a real PostgreSQL 16 (`pgserver`), see `tests/test_integration_postgres.py`.

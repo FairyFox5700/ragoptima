@@ -15,3 +15,8 @@ dist/
 data/
 demo_run/
 demo_final/
+
+# local secrets / stack config
+.env.stack
+.env.*
+!.env.stack.example

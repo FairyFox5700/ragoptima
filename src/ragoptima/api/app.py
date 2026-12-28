@@ -1,8 +1,9 @@
 """FastAPI application.
 
-Scope of this milestone: a single registered application (the simulated legal RAG), synchronous
-optimization (the request returns when the study is finished; there is no Celery/Redis worker),
-optional API-key auth. Errors share one structured shape: ``{"error": {"code", "message"}}``.
+Scope: a single registered application (the simulated legal RAG). ``POST /api/optimization/start``
+stays synchronous (local fallback); background experiments, auth/RBAC/tenancy, rate limiting,
+audit, health and telemetry come from :mod:`ragoptima.api.platform`. Errors share one structured
+shape: ``{"error": {"code", "message"}}``.
 """
 
 import threading
@@ -16,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 
 from ragoptima import __version__
+from ragoptima.api.platform import Platform
 from ragoptima.config.registry import default_registry
 from ragoptima.datasets.model import Dataset, quality_report
 from ragoptima.demo import build_spec, default_world, demo_search_space, make_service
@@ -23,6 +25,7 @@ from ragoptima.optimization.engine import Algorithm
 from ragoptima.optimization.objectives import ObjectiveSet
 from ragoptima.optimization.search_space import SearchSpace
 from ragoptima.service import ExportRefused, OptimizationService
+from ragoptima.settings import PlatformSettings
 
 MAX_API_TRIALS = 200  # the synchronous demo endpoint is deliberately bounded
 
@@ -31,7 +34,8 @@ class Settings(BaseModel):
     database_url: str = "sqlite:///./ragoptima.db"
     data_dir: str = "./data"
     world_seed: int = 7
-    api_key: str | None = None
+    api_key: str | None = None  # legacy single key == bootstrap admin of the default tenant
+    platform: PlatformSettings = Field(default_factory=PlatformSettings.from_env)
 
 
 class StartRequest(BaseModel):
@@ -68,20 +72,28 @@ def _err(status: int, code: str, message: str) -> JSONResponse:
     return JSONResponse(status_code=status, content={"error": {"code": code, "message": message}})
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, platform: Platform | None = None) -> FastAPI:
     cfg = settings or Settings()
     lock = threading.Lock()  # one optimization at a time: the adapter holds mutable state
+    pf = platform or Platform(cfg.platform, legacy_api_key=cfg.api_key)  # injectable for tests
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):  # type: ignore[no-untyped-def]
         world = default_world(cfg.world_seed)
-        app.state.service = make_service(world, cfg.database_url, cfg.data_dir)
+        app.state.service = make_service(
+            world, cfg.database_url, cfg.data_dir,
+            optuna_storage_url=cfg.platform.optuna_storage_url,
+            create_schema=cfg.platform.auto_create_schema)
+        pf.start(app.state.service.repo.db, cfg.data_dir, cfg.world_seed, cfg.database_url)
         yield
+        pf.stop()
         app.state.service.repo.db.dispose()
 
     app = FastAPI(title="RAGOptima", version=__version__,
-                  description="Autonomous RAG optimization platform - backend milestone 1. "
-                              "All demo results are SIMULATED.", lifespan=lifespan)
+                  description="Autonomous RAG optimization platform. "
+                              "All demo results are SIMULATED.", lifespan=lifespan,
+                  dependencies=[Depends(pf.guard)])
+    pf.install(app)
 
     @app.exception_handler(ApiError)
     async def _api_error(_: Request, exc: ApiError) -> JSONResponse:
@@ -103,6 +115,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     Svc = Annotated[OptimizationService, Depends(service)]
 
     def require_key(request: Request) -> None:
+        if getattr(request.app.state, "platform", None) is not None:
+            return  # authentication/RBAC is enforced globally by the platform guard
         if cfg.api_key and request.headers.get("X-API-Key") != cfg.api_key:
             raise HTTPException(status_code=401, detail="missing or invalid X-API-Key")
 
@@ -166,15 +180,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "cost": e["cost"], "simulated": e["simulated"], "created_at": e["created_at"]}
 
     @app.post("/api/evaluations/baseline", dependencies=Auth)
-    def run_baseline(svc: Svc) -> dict[str, Any]:
+    def run_baseline(svc: Svc, request: Request) -> dict[str, Any]:
         with lock:
-            return _eval_json(svc.run_baseline())
+            out = _eval_json(svc.run_baseline())
+        pf.assign_owner(request, "evaluation", out["id"])
+        return out
 
     @app.get("/api/evaluations", dependencies=Auth)
-    def list_evaluations(svc: Svc, kind: str | None = None, study_id: str | None = None,
+    def list_evaluations(svc: Svc, request: Request, kind: str | None = None,
+                         study_id: str | None = None,
                          limit: Annotated[int, Query(ge=1, le=200)] = 50,
                          offset: Annotated[int, Query(ge=0)] = 0) -> dict[str, Any]:
-        items = svc.repo.list_evaluations(study_id=study_id, kind=kind)
+        items = pf.visible_evaluations(
+            request, svc.repo.list_evaluations(study_id=study_id, kind=kind))
         return {"total": len(items), "items": [_eval_json(e) for e in items[offset:offset + limit]]}
 
     @app.get("/api/evaluations/{evaluation_id}", dependencies=Auth)
@@ -186,7 +204,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # ----------------------------------------------------------------- optimization
     @app.post("/api/optimization/start", dependencies=Auth)
-    def start(body: StartRequest, svc: Svc) -> dict[str, Any]:
+    def start(body: StartRequest, svc: Svc, request: Request) -> dict[str, Any]:
         space = demo_search_space() if body.search_space == "demo" else body.search_space
         try:
             spec = build_spec(
@@ -198,6 +216,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 res = svc.run_optimization(spec)
         except ValueError as e:
             raise ApiError(400, "invalid_request", str(e)) from None
+        pf.assign_owner(request, "study", res.study_id)
         out = res.model_dump(mode="json")
         out["notice"] = (svc.world.notice if svc.simulated else "Live measurements.")
         return out

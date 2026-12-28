@@ -1,50 +1,170 @@
-# Local stack: the API with SQLite on a named volume. No paid external services are needed.
+# RAGOptima compose file. Written and statically validated (YAML + compose-spec JSON schema +
+# the invariants in tests/test_compose.py); NOT run against a Docker daemon in the development
+# environment.
 #
+# Local (default profile-less service): API + SQLite volume, synchronous execution, no auth.
 #   docker compose up --build
-#   curl http://localhost:8000/health
+#   curl http://localhost:8000/health/ready
 #
-# PostgreSQL is the production target. The optional `postgres` profile starts a database, but
-# the application image does not ship a PostgreSQL driver yet and no Alembic migrations exist
-# (the schema is created with create_all). See ARCHITECTURE.md "Persistence" before using it.
+# Production-like stack (PostgreSQL + Redis + Celery worker + beat):
+#   cp .env.stack.example .env.stack     # then replace every CHANGE_ME
+#   docker compose --profile stack up --build -d
+#   docker compose --profile stack ps    # all services should report "healthy"
+#
+# Profiles
+#   (none)     api            local SQLite, inline execution
+#   stack      postgres redis migrate stack-api worker beat
+#   postgres   postgres only  (e.g. to run `ragoptima db upgrade` / tests against it)
+#   redis      redis only
+#   demo       demo           one-shot CLI demo writing to the local volume
+#
+# Secrets live in .env.stack (git-ignored), never in this file.
+
+x-app-image: &app-image
+  image: ragoptima:local
+  build: .
+
+x-app-hardening: &app-hardening
+  init: true
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: ["ALL"]
+
 services:
+  # ------------------------------------------------------------------ local (default)
   api:
-    build: .
+    <<: [*app-image, *app-hardening]
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     environment:
       RAGOPTIMA_DATA_DIR: /data
     volumes:
       - ragoptima-data:/data
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).status == 200 else 1)"]
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3).status == 200 else 1)"]
       interval: 15s
       timeout: 5s
       retries: 5
-      start_period: 20s
-    restart: unless-stopped
+      start_period: 40s
 
   demo:
-    build: .
+    <<: *app-image
     profiles: ["demo"]
     command: ["ragoptima", "demo", "--trials", "30", "--data-dir", "/data"]
     volumes:
       - ragoptima-data:/data
 
+  # ------------------------------------------------------------------ stack profile
   postgres:
-    image: postgres:16
-    profiles: ["postgres"]
-    environment:
-      POSTGRES_USER: ragoptima
-      POSTGRES_PASSWORD: change-me-locally-only
-      POSTGRES_DB: ragoptima
+    image: postgres:16-alpine
+    profiles: ["stack", "postgres"]
+    env_file: .env.stack            # POSTGRES_USER / POSTGRES_PASSWORD / POSTGRES_DB
     volumes:
       - pg-data:/var/lib/postgresql/data
+      - ./deploy/postgres-init:/docker-entrypoint-initdb.d:ro   # creates the Optuna database
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    shm_size: 256mb
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ragoptima"]
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 10s
       timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  redis:
+    image: redis:7-alpine
+    profiles: ["stack", "redis"]
+    env_file: .env.stack            # REDIS_PASSWORD, REDISCLI_AUTH (same value)
+    # noeviction: a broker must never silently drop queued jobs under memory pressure
+    command: ["sh", "-c", "exec redis-server --appendonly yes --maxmemory-policy noeviction --requirepass \"$$REDIS_PASSWORD\""]
+    volumes:
+      - redis-data:/data
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  migrate:
+    <<: *app-image
+    profiles: ["stack"]
+    command: ["ragoptima", "db", "upgrade"]
+    env_file: .env.stack
+    depends_on:
+      postgres: {condition: service_healthy}
+    restart: "no"
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+
+  stack-api:
+    <<: [*app-image, *app-hardening]
+    profiles: ["stack"]
+    env_file: .env.stack
+    ports:
+      - "8000:8000"
+    volumes:
+      - ragoptima-data:/data
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3).status == 200 else 1)"]
+      interval: 15s
+      timeout: 5s
       retries: 5
+      start_period: 40s
+    deploy:
+      resources:
+        limits: {cpus: "1.0", memory: 1g}
+
+  worker:
+    <<: [*app-image, *app-hardening]
+    profiles: ["stack"]
+    command: ["ragoptima", "worker"]
+    env_file: .env.stack
+    volumes:
+      - ragoptima-data:/data
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    # warm shutdown lets the current trial finish; anything longer is recovered by the job lease
+    stop_grace_period: 60s
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A ragoptima.orchestration.celery_app inspect ping -d ragoptima@$$HOSTNAME -t 8 | grep -q pong"]
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 40s
+    deploy:
+      resources:
+        limits: {cpus: "2.0", memory: 2g}
+      # scale workers with: docker compose --profile stack up -d --scale worker=3
+      # (RAGOPTIMA_MAX_CONCURRENT_JOBS bounds how many jobs run at once across all workers)
+
+  beat:
+    <<: [*app-image, *app-hardening]
+    profiles: ["stack"]
+    command: ["ragoptima", "beat"]
+    env_file: .env.stack
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+    healthcheck:
+      # beat rewrites its schedule file whenever it fires a task (recovery runs every 60s)
+      test: ["CMD", "python", "-c", "import glob,os,sys,time; f=glob.glob('/tmp/ragoptima-beat-schedule*'); sys.exit(0 if f and time.time()-max(os.path.getmtime(x) for x in f) < 240 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+    deploy:
+      replicas: 1          # exactly one scheduler; never scale this service
 
 volumes:
   ragoptima-data:
   pg-data:
+  redis-data:
