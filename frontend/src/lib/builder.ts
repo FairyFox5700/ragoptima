@@ -9,6 +9,26 @@ export interface ParamSelection {
   choices: string[];
 }
 
+/** Id of the built-in simulated application (what a study targets when no `application_id` is sent). */
+export const DEMO_APPLICATION_ID = "demo";
+
+/**
+ * Optional registered targets. Empty strings mean "not chosen": the request then omits the field and the backend
+ * uses its built-in demo for that part (unchanged behaviour). Versions are strings so partial input is representable.
+ */
+export interface TargetForm {
+  applicationId: string;
+  datasetId: string;
+  /** "" = let the backend resolve the dataset's current version (it pins it for a job at submit time) */
+  datasetVersion: string;
+  searchSpaceId: string;
+  searchSpaceVersion: string;
+  /** application the chosen saved search space is linked to (null = usable with any application) */
+  searchSpaceApplicationId: string | null;
+}
+
+export const emptyTarget: TargetForm = { applicationId: "", datasetId: "", datasetVersion: "", searchSpaceId: "", searchSpaceVersion: "", searchSpaceApplicationId: null };
+
 export interface BuilderForm {
   name: string;
   algorithm: Algorithm;
@@ -16,7 +36,8 @@ export interface BuilderForm {
   mode: Mode | "custom";
   objectives: { metric: string; direction: Objective["direction"]; lower: string; upper: string; weight: string }[];
   constraints: { metric: string; op: ObjectiveConstraint["op"]; threshold: string }[];
-  searchSpace: "demo" | "custom";
+  /** "saved" -> run against `target.searchSpaceId`/`searchSpaceVersion` instead of an inline space */
+  searchSpace: "demo" | "custom" | "saved";
   gridPoints: string;
   params: Record<string, ParamSelection>;
   maxTrials: string;
@@ -25,6 +46,7 @@ export interface BuilderForm {
   patience: string;
   seed: string;
   topN: string;
+  target: TargetForm;
 }
 
 export const initialForm: BuilderForm = {
@@ -42,6 +64,7 @@ export const initialForm: BuilderForm = {
   patience: "",
   seed: "0",
   topN: "3",
+  target: emptyTarget,
 };
 
 export type FormErrors = Record<string, string>;
@@ -115,7 +138,7 @@ export function formFromSearchSpace(form: BuilderForm, space: SearchSpace, regis
       choices: (r?.choices ?? []).map(String),
     };
   }
-  return { ...form, searchSpace: "custom", params, gridPoints: String(space.grid_points ?? form.gridPoints) };
+  return { ...form, searchSpace: "custom", params, gridPoints: String(space.grid_points ?? form.gridPoints), target: { ...form.target, searchSpaceId: "", searchSpaceVersion: "", searchSpaceApplicationId: null } };
 }
 
 export function buildJobRequest(form: BuilderForm, registry: readonly Parameter[], supported: readonly string[] | null): JobBuildResult {
@@ -185,6 +208,42 @@ function buildRequest(form: BuilderForm, registry: readonly Parameter[], support
     searchSpace = spaceFromForm(form, registry, supported, errors);
   }
 
+  // Registered targets: only what was chosen is sent; everything else stays the built-in demo.
+  const t = form.target;
+  const target: { application_id?: string; dataset_id?: string; dataset_version?: number; search_space_id?: string; search_space_version?: number } = {};
+  const version = (raw: string, key: "dataset_version" | "search_space_version", label: string): number | undefined => {
+    if (raw.trim() === "") return undefined;
+    const n = Number(raw);
+    if (!Number.isInteger(n) || n < 1) {
+      errors[key] = `${label} version must be a whole number ≥ 1.`;
+      return undefined;
+    }
+    return n;
+  };
+  if (t.applicationId) target.application_id = t.applicationId;
+  if (t.datasetId) {
+    target.dataset_id = t.datasetId;
+    const v = version(t.datasetVersion, "dataset_version", "Dataset");
+    if (v !== undefined) target.dataset_version = v;
+  }
+  if (form.searchSpace === "saved") {
+    if (!t.searchSpaceId) errors.search_space_id = "Choose a saved search space, or switch to the built-in demo space or a custom selection.";
+    else {
+      target.search_space_id = t.searchSpaceId;
+      const v = version(t.searchSpaceVersion, "search_space_version", "Search-space");
+      if (v !== undefined) target.search_space_version = v;
+      if (t.searchSpaceApplicationId && t.searchSpaceApplicationId !== (t.applicationId || DEMO_APPLICATION_ID)) {
+        errors.search_space_id = "This search space is linked to another application. Choose one linked to the selected application, or an unlinked one.";
+      }
+    }
+  }
+
+  if (Object.keys(errors).length === 0 && t.applicationId && form.searchSpace === "demo") {
+    // recorded backend behaviour: the built-in demo space names every registry parameter, which a registered
+    // application normally does not map (400 "invalid search space: …: not supported by this application")
+    errors.search_space = "The built-in demo search space names parameters a registered application does not support. Choose “Custom selection” (limited to what the application supports) or a saved search space.";
+  }
+
   if (Object.keys(errors).length > 0) return { ok: false, errors };
 
   const candidate = {
@@ -199,6 +258,7 @@ function buildRequest(form: BuilderForm, registry: readonly Parameter[], support
     patience,
     seed: seed ?? 0,
     top_n_for_validation: topN ?? 3,
+    ...target,
   };
   const parsed = (background ? JobRequest : StartRequest).safeParse(candidate);
   if (!parsed.success) {

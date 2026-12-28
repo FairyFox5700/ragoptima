@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ApiError, contractError } from "./errors";
+import { ApiError, contractError, isMissingEndpoint } from "./errors";
 import type { ExportRequest, JobRequest, StartRequest } from "./schemas";
 import {
   BestTrials,
@@ -219,6 +219,7 @@ export function createApiClient(opts: ApiClientOptions) {
   const send = <S extends z.ZodType>(method: Method, path: string, schema: S, body?: unknown, o?: RequestOptions & { headers?: Record<string, string>; query?: Query }) =>
     request(method, path, schema, { body, ...o });
   const Gone = z.null();
+  let studiesRoute: "/api/optimization" | "/api/studies" = "/api/optimization";
 
   return {
     baseUrl: base,
@@ -252,8 +253,26 @@ export function createApiClient(opts: ApiClientOptions) {
       request("POST", `/api/optimization/${enc(id)}/export`, ExportResult, { body, ...o }),
 
     // ------------------------------------------------------------------ studies list (sibling backend)
-    /** `GET /api/studies?limit&offset`. Rejects with `isMissingEndpoint` on backends that do not have it yet. */
-    studies: (q: PageQuery = {}, o?: RequestOptions) => get("/api/studies", StudyPage, { limit: q.limit, offset: q.offset }, o),
+    /**
+     * The caller's studies, newest first: `GET /api/optimization` (the documented route). A backend that predates
+     * it may still serve the compatibility alias `GET /api/studies`, which is tried once (and remembered) when the
+     * documented route does not exist. Rejects with `isMissingEndpoint` when neither exists.
+     */
+    studies: async (q: PageQuery = {}, o?: RequestOptions) => {
+      const query = { limit: q.limit, offset: q.offset };
+      try {
+        return await get(studiesRoute, StudyPage, query, o);
+      } catch (first) {
+        if (studiesRoute !== "/api/optimization" || !isMissingEndpoint(first)) throw first;
+        try {
+          const page = await get("/api/studies", StudyPage, query, o);
+          studiesRoute = "/api/studies";
+          return page;
+        } catch (second) {
+          throw isMissingEndpoint(second) ? first : second;
+        }
+      }
+    },
 
     // ------------------------------------------------------------------ applications / connectors
     connectorTypes: (o?: RequestOptions) => get("/api/connectors/types", ConnectorTypes, undefined, o),
@@ -301,7 +320,7 @@ export function createApiClient(opts: ApiClientOptions) {
     importDataset: (body: DatasetImport, o?: RequestOptions) => send("POST", "/api/datasets/import", DatasetImportResult, body, { timeoutMs: 120_000, ...o }),
     createDataset: (body: DatasetCreate, o?: RequestOptions) => send("POST", "/api/datasets", DatasetImportResult, body, { timeoutMs: 120_000, ...o }),
     deleteDataset: (id: string, o?: RequestOptions) => send("DELETE", `/api/datasets/${enc(id)}`, Gone, undefined, o),
-    datasetStats: (id: string, o?: RequestOptions) => get(`/api/datasets/${enc(id)}/statistics`, DatasetStats, undefined, o),
+    datasetStats: (id: string, o?: RequestOptions, version?: number) => get(`/api/datasets/${enc(id)}/statistics`, DatasetStats, version === undefined ? undefined : { version }, o),
     datasetQuality: (id: string, o?: RequestOptions) => get(`/api/datasets/${enc(id)}/quality`, DatasetQuality, undefined, { timeoutMs: 60_000, ...o }),
     datasetVersions: (id: string, o?: RequestOptions) => get(`/api/datasets/${enc(id)}/versions`, DatasetVersions, undefined, o),
     /** Holdout cases are never requested: the backend hides them unless `reveal_holdout` + a reason are sent. */

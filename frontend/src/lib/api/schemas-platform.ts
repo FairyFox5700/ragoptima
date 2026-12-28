@@ -70,9 +70,21 @@ export const StudyListItem = z.object({
   algorithm: z.string(),
   status: z.string(),
   created_at: z.string(),
+  updated_at: z.string().nullish(),
+  tenant_id: z.string().nullish(),
   n_trials: z.number().nullish(),
   stop_reason: z.string().nullish(),
   simulated: z.boolean().nullish(),
+  // registered targets the study ran against (null = the built-in demo)
+  application_id: z.string().nullish(),
+  dataset_id: z.string().nullish(),
+  dataset_version: z.number().nullish(),
+  search_space_id: z.string().nullish(),
+  baseline_score: z.number().nullish(),
+  winner_validation_score: z.number().nullish(),
+  holdout_improvement: z.number().nullish(),
+  verdict: z.string().nullish(),
+  links: z.record(z.string(), z.string()).nullish(),
 });
 export type StudyListItem = z.infer<typeof StudyListItem>;
 export const StudyPage = pageOf(StudyListItem);

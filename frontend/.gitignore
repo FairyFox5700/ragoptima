@@ -10,3 +10,4 @@ coverage/
 .env.local
 .next-*/
 .live-data/
+.live-data-targets/

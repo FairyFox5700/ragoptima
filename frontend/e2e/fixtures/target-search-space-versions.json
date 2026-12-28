@@ -1,0 +1,17 @@
+{
+ "total": 2,
+ "items": [
+  {
+   "version": 1,
+   "content_hash": "c2986728250c6d506bb7ff2295224068d1a41228205bfde484020fdcb974baea",
+   "note": "initial",
+   "created_at": "2026-12-28T02:40:41.195099"
+  },
+  {
+   "version": 2,
+   "content_hash": "7183bc0aa257cb8f28e390507510584c0d97d53e271632ae88d14876bedc1fd8",
+   "note": "narrower",
+   "created_at": "2026-12-28T02:40:41.221811"
+  }
+ ]
+}

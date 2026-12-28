@@ -1,0 +1,153 @@
+{
+ "total": 4,
+ "limit": 50,
+ "offset": 0,
+ "sort": "updated_at",
+ "order": "asc",
+ "items": [
+  {
+   "id": "ef7fd8f5-1712-42cf-abaa-9921bfcd9568",
+   "tenant_id": "acme",
+   "builtin": false,
+   "name": "other-app-space",
+   "description": "other",
+   "application_id": "a521492e-25e8-446a-bca9-1f4b27e3ff0e",
+   "current_version": 1,
+   "version": 1,
+   "definition": {
+    "parameters": {
+     "top_k": {
+      "minimum": 1.0,
+      "maximum": 4.0,
+      "choices": null
+     }
+    },
+    "grid_points": 3,
+    "max_grid_size": 500
+   },
+   "content_hash": "ad168d4b9433ce8d03bfc79c9f1fc6b0f394a0186873cc44ff47e935059d6a0e",
+   "note": "",
+   "version_created_at": "2026-12-28T02:40:41.269247",
+   "created_at": "2026-12-28T02:40:41.268816",
+   "updated_at": "2026-12-28T02:40:41.268819"
+  },
+  {
+   "id": "67471058-dd27-4cda-9a69-24161ef25061",
+   "tenant_id": "acme",
+   "builtin": false,
+   "name": "narrow-topk",
+   "description": "unlinked",
+   "application_id": null,
+   "current_version": 1,
+   "version": 1,
+   "definition": {
+    "parameters": {
+     "top_k": {
+      "minimum": 3.0,
+      "maximum": 8.0,
+      "choices": null
+     },
+     "retrieval_strategy": null
+    },
+    "grid_points": 3,
+    "max_grid_size": 500
+   },
+   "content_hash": "6a550d6a76cd16fcacf0084c89087c2511c059bfba31d368a32ca822eb9de30a",
+   "note": "initial",
+   "version_created_at": "2026-12-28T02:40:41.246067",
+   "created_at": "2026-12-28T02:40:41.245605",
+   "updated_at": "2026-12-28T02:40:41.245608"
+  },
+  {
+   "id": "ee53579d-8d08-4381-8e68-ec55516e40c6",
+   "tenant_id": "acme",
+   "builtin": false,
+   "name": "topk-for-contracts",
+   "description": "linked",
+   "application_id": "c5184295-f6ae-4d76-8480-a9f799ec0436",
+   "current_version": 2,
+   "version": 2,
+   "definition": {
+    "parameters": {
+     "top_k": {
+      "minimum": 2.0,
+      "maximum": 6.0,
+      "choices": null
+     }
+    },
+    "grid_points": 3,
+    "max_grid_size": 500
+   },
+   "content_hash": "7183bc0aa257cb8f28e390507510584c0d97d53e271632ae88d14876bedc1fd8",
+   "note": "narrower",
+   "version_created_at": "2026-12-28T02:40:41.221811",
+   "created_at": "2026-12-28T02:40:41.194629",
+   "updated_at": "2026-12-28T02:40:41.221534"
+  },
+  {
+   "id": "14ea85f1-0542-4036-8d36-9454777fc55f",
+   "tenant_id": "_builtin",
+   "builtin": true,
+   "name": "demo-legal-rag",
+   "description": "Search space of the simulated legal-RAG demo.",
+   "application_id": "demo",
+   "current_version": 1,
+   "version": 1,
+   "definition": {
+    "parameters": {
+     "chunk_size": {
+      "minimum": 300.0,
+      "maximum": 1200.0,
+      "choices": null
+     },
+     "chunk_overlap": {
+      "minimum": 0.0,
+      "maximum": 200.0,
+      "choices": null
+     },
+     "chunking_strategy": null,
+     "retrieval_strategy": null,
+     "top_k": {
+      "minimum": 2.0,
+      "maximum": 12.0,
+      "choices": null
+     },
+     "bm25_weight": {
+      "minimum": 0.2,
+      "maximum": 0.8,
+      "choices": null
+     },
+     "reranker_enabled": null,
+     "reranker_candidate_pool": {
+      "minimum": 10.0,
+      "maximum": 30.0,
+      "choices": null
+     },
+     "temperature": {
+      "minimum": 0.0,
+      "maximum": 0.6,
+      "choices": null
+     },
+     "max_output_tokens": {
+      "minimum": 128.0,
+      "maximum": 512.0,
+      "choices": null
+     },
+     "system_prompt_version": null,
+     "abstention_threshold": {
+      "minimum": 0.0,
+      "maximum": 0.8,
+      "choices": null
+     }
+    },
+    "grid_points": 3,
+    "max_grid_size": 500
+   },
+   "content_hash": "6674d88d72ca8e95c660cc2eae83e22e8787bfbe90c6175c13554e7495d9d206",
+   "note": "seeded",
+   "version_created_at": "2026-12-28T02:40:40.769987",
+   "created_at": "2026-12-28T02:40:40.768616",
+   "updated_at": "2026-12-28T02:40:40.768619"
+  }
+ ]
+}

@@ -152,7 +152,7 @@ test.describe("Experiment Builder and background jobs", () => {
   test("saved search spaces: load one into the builder and save the selection", async ({ page }) => {
     const { watch, api } = await setup(page);
     await page.goto("/experiments/new");
-    await page.getByLabel("Load a saved search space").selectOption({ index: 1 });
+    await page.getByLabel("Load a saved search space").selectOption({ label: "narrow-topk · v1" });
     await page.getByRole("button", { name: "Load into builder" }).click();
     await expect(page.getByLabel("Search space", { exact: true })).toHaveValue("custom");
     await page.getByLabel("Save the current selection as").fill("e2e-space");
@@ -255,24 +255,186 @@ test.describe("Analytics", () => {
 });
 
 test.describe("Studies list", () => {
-  test("Overview lists the tenant's studies from GET /api/studies; the picker uses them", async ({ page }) => {
+  test("Overview lists the tenant's studies from GET /api/optimization (documented route); the picker uses them", async ({ page }) => {
     const { watch, api } = await setup(page);
     await page.goto("/");
     const list = page.getByRole("list", { name: "Studies" });
     await expect(list.getByRole("listitem")).toHaveCount(load<{ items: unknown[] }>("studies-list").items.length);
-    expect(api.requests.some((r) => r.path === "/api/studies" && r.search.includes("limit=6"))).toBe(true);
+    expect(api.requests.some((r) => r.path === "/api/optimization" && r.method === "GET" && r.search.includes("limit=6"))).toBe(true);
+    expect(api.requests.some((r) => r.path === "/api/studies")).toBe(false); // the alias is never needed
+    const targets = page.getByTestId("study-target");
+    await expect(targets.first()).toContainText("registered application");
+    await expect(targets.nth(1)).toContainText("built-in demo application");
     await page.goto("/explorer");
     await expect(page.getByLabel("Study", { exact: true })).toContainText("fx-run");
     await expectClean(page, watch);
   });
 
-  test("a backend without GET /api/studies falls back to the browser's remembered studies", async ({ page }) => {
+  test("a backend that only has the /api/studies alias is still listed (tried once, then remembered)", async ({ page }) => {
+    const { watch, api } = await setup(page, { studiesAliasOnly: true });
+    await page.goto("/");
+    await expect(page.getByRole("list", { name: "Studies" }).getByRole("listitem")).toHaveCount(2);
+    const routes = api.requests.filter((r) => r.method === "GET" && (r.path === "/api/optimization" || r.path === "/api/studies")).map((r) => r.path);
+    expect(routes.slice(0, 2)).toEqual(["/api/optimization", "/api/studies"]);
+    expect(routes.slice(2).every((p) => p === "/api/studies")).toBe(true);
+    await expectClean(page, watch, /Failed to load resource.*404/i);
+  });
+
+  test("a backend without any studies list falls back to the browser's remembered studies", async ({ page }) => {
     const { watch } = await setup(page, { noStudiesList: true });
     await page.goto("/");
-    await expect(page.getByText(/no GET \/api\/studies yet/i)).toBeVisible();
+    await expect(page.getByText(/no GET \/api\/optimization yet/i)).toBeVisible();
     await expectClean(page, watch, /Failed to load resource.*404/i);
   });
 });
+
+const TG_APP = load<{ items: { id: string; name: string; builtin: boolean }[] }>("target-applications").items.find((a) => a.name === "contracts-rag")!;
+const TG_OTHER_APP = load<{ items: { id: string; name: string }[] }>("target-applications").items.find((a) => a.name === "other-rag")!;
+const TG_DS = load<{ items: { id: string; name: string; builtin: boolean; current_version: number }[] }>("target-datasets").items.find((d) => !d.builtin)!;
+const TG_SPACES = load<{ items: { id: string; name: string; current_version: number }[] }>("target-search-spaces").items;
+const TG_LINKED = TG_SPACES.find((s) => s.name === "topk-for-contracts")!;
+const TG_OTHER_SPACE = TG_SPACES.find((s) => s.name === "other-app-space")!;
+const TG_FREE = TG_SPACES.find((s) => s.name === "narrow-topk")!;
+
+test.describe("Experiment Builder: registered targets", () => {
+  test("application + dataset (pinned version) + saved search space (pinned version) → background job payload", async ({ page }) => {
+    const { watch, api } = await setup(page);
+    await page.goto("/experiments/new");
+    await expect(page.getByLabel("Application")).toBeEnabled();
+    await expect(page.getByTestId("target-summary")).toContainText("built-in demo application · built-in demo dataset · built-in demo search space");
+
+    await page.getByLabel("Application").selectOption(TG_APP.id);
+    await expect(page.getByTestId("target-app-details")).toContainText("Tunable on this application");
+    await page.getByLabel("Dataset", { exact: true }).selectOption(TG_DS.id);
+    await expect(page.getByLabel("Dataset version")).toHaveValue(String(TG_DS.current_version));
+    await page.getByLabel("Dataset version").selectOption("1");
+    await expect(page.getByText("Versions are pinned")).toBeVisible();
+    await expect(page.getByText(/Versions are immutable/)).toBeVisible();
+    await expect(page.getByTestId("target-dataset-details")).toContainText("train");
+
+    await page.getByLabel("Search space", { exact: true }).selectOption("saved");
+    const picker = page.getByLabel("Saved search space", { exact: true });
+    // spaces linked to the other application are filtered out, the ones for this application and unlinked ones stay
+    await expect(picker.locator("option", { hasText: TG_LINKED.name })).toHaveCount(1);
+    await expect(picker.locator("option", { hasText: TG_OTHER_SPACE.name })).toHaveCount(0);
+    await picker.selectOption(TG_LINKED.id);
+    await expect(page.getByLabel("Search-space version")).toHaveValue(String(TG_LINKED.current_version));
+    await page.getByLabel("Search-space version").selectOption("1");
+
+    await page.getByLabel("Study name").fill("target-job");
+    await page.getByLabel("Max trials").fill("3");
+    await expect(page.getByTestId("target-summary")).toContainText("v1");
+    await page.getByRole("button", { name: "Run in background" }).click();
+    await expect(page).toHaveURL(/\/live\?job=/);
+    const submit = posts(api, /^\/api\/jobs\/optimization$/);
+    expect(submit).toHaveLength(1);
+    expect(submit[0]!.headers["idempotency-key"]).toMatch(/\S{8,}/);
+    expect(submit[0]!.body).toEqual({
+      name: "target-job",
+      algorithm: "tpe",
+      mode: "quality_first",
+      objectives: null,
+      search_space: "demo",
+      max_trials: 3,
+      max_seconds: null,
+      max_cost: null,
+      patience: null,
+      seed: 0,
+      top_n_for_validation: 3,
+      application_id: TG_APP.id,
+      dataset_id: TG_DS.id,
+      dataset_version: 1,
+      search_space_id: TG_LINKED.id,
+      search_space_version: 1,
+    });
+    await expectClean(page, watch);
+  });
+
+  test("the same selection starts a synchronous study with the same fields", async ({ page }) => {
+    const { watch, api } = await setup(page);
+    await page.goto("/experiments/new");
+    await page.getByLabel("Application").selectOption(TG_APP.id);
+    await page.getByLabel("Dataset", { exact: true }).selectOption(TG_DS.id);
+    // a registered application never gets the built-in demo space: the form switched to a custom selection
+    await expect(page.getByLabel("Search space", { exact: true })).toHaveValue("custom");
+    await page.getByLabel("Search space", { exact: true }).selectOption("saved");
+    await page.getByLabel("Saved search space", { exact: true }).selectOption(TG_FREE.id);
+    await page.getByLabel("Study name").fill("target-sync");
+    await page.getByLabel("Max trials").fill("3");
+    await page.getByRole("button", { name: "Start optimization" }).click();
+    await expect(page).toHaveURL(/\/live$/);
+    await expect.poll(() => posts(api, /^\/api\/optimization\/start$/).length).toBe(1);
+    expect(posts(api, /^\/api\/optimization\/start$/)[0]!.body).toMatchObject({
+      name: "target-sync",
+      search_space: "demo",
+      application_id: TG_APP.id,
+      dataset_id: TG_DS.id,
+      dataset_version: TG_DS.current_version,
+      search_space_id: TG_FREE.id,
+      search_space_version: TG_FREE.current_version,
+    });
+    api.releaseStart();
+    await expect(page.getByText("Study finished")).toBeVisible();
+    await expectClean(page, watch);
+  });
+
+  test("the built-in demo search space is refused with a registered application (no request)", async ({ page }) => {
+    const { api } = await setup(page);
+    await page.goto("/experiments/new");
+    await page.getByLabel("Application").selectOption(TG_APP.id);
+    await page.getByLabel("Search space", { exact: true }).selectOption("demo");
+    await page.getByRole("button", { name: "Run in background" }).click();
+    await expect(page.getByText(/names parameters a registered application does not support/).first()).toBeVisible();
+    expect(posts(api, /\/api\/(jobs\/optimization|optimization\/start)$/)).toHaveLength(0);
+  });
+
+  test("changing the application drops a saved search space that is linked to another one", async ({ page }) => {
+    await setup(page);
+    await page.goto("/experiments/new");
+    await page.getByLabel("Application").selectOption(TG_APP.id);
+    await page.getByLabel("Search space", { exact: true }).selectOption("saved");
+    await page.getByLabel("Saved search space", { exact: true }).selectOption(TG_LINKED.id);
+    await page.getByLabel("Application").selectOption(TG_OTHER_APP.id);
+    await expect(page.getByText("Search space changed")).toBeVisible();
+    await expect(page.getByLabel("Search space", { exact: true })).toHaveValue("custom");
+    await page.getByLabel("Search space", { exact: true }).selectOption("saved");
+    await expect(page.getByLabel("Saved search space", { exact: true }).locator("option", { hasText: TG_OTHER_SPACE.name })).toHaveCount(1);
+  });
+
+  test("a saved search space must be chosen before submitting (no request)", async ({ page }) => {
+    const { api } = await setup(page);
+    await page.goto("/experiments/new");
+    await page.getByLabel("Search space", { exact: true }).selectOption("saved");
+    await page.getByRole("button", { name: "Run in background" }).click();
+    await expect(page.getByText(/Choose a saved search space/).first()).toBeVisible();
+    expect(posts(api, /\/api\/(jobs\/optimization|optimization\/start)$/)).toHaveLength(0);
+  });
+
+  test("the backend's refusal of a job (unknown dataset version) is shown and nothing is queued", async ({ page }) => {
+    const { api } = await setup(page);
+    await page.goto("/experiments/new");
+    await page.getByLabel("Dataset", { exact: true }).selectOption(TG_DS.id);
+    // a version that existed when the form was filled but is gone at submit time: the backend answers 404
+    api.catalog!.datasets.length = 0;
+    await page.getByRole("button", { name: "Run in background" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "The background job was not submitted" })).toContainText("not found");
+    expect(api.catalog!.jobs.size).toBe(3); // only the three seeded jobs
+  });
+
+  test("demo mode pins the built-in targets: no selector, no target ids in the request", async ({ page }) => {
+    const { api } = await setup(page);
+    await page.goto("/");
+    await page.getByRole("switch", { name: "Demo mode" }).click();
+    await page.goto("/experiments/new");
+    await expect(page.getByText("Demo mode pins the built-in targets")).toBeVisible();
+    await expect(page.getByLabel("Application")).toHaveCount(0);
+    await page.getByRole("button", { name: "Run in background" }).click();
+    await expect(page).toHaveURL(/\/live\?job=/);
+    const body = posts(api, /^\/api\/jobs\/optimization$/)[0]!.body as Record<string, unknown>;
+    for (const k of ["application_id", "dataset_id", "dataset_version", "search_space_id", "search_space_version"]) expect(body).not.toHaveProperty(k);
+  });
+});
+
 
 test.describe("Older backend (no catalog / platform / analytics API)", () => {
   test("each new control degrades to a disabled, explained 'not yet supported' control with no write request", async ({ page }) => {
@@ -281,6 +443,7 @@ test.describe("Older backend (no catalog / platform / analytics API)", () => {
       { path: "/applications", name: /register an application/i },
       { path: "/configuration", name: /saved configuration versions/i },
       { path: "/experiments/new", name: /saved search spaces/i },
+      { path: "/experiments/new", name: /registered targets/i },
       { path: `/insights?study=${STUDY_ID}`, name: /parameter importance/i },
     ];
     for (const c of cases) {
@@ -311,7 +474,7 @@ test.describe("API key and tenant", () => {
     await expect(page.getByRole("region", { name: "Background jobs" })).toBeVisible();
     const withKey = api.requests.filter((r) => r.path === "/api/jobs" && r.headers["x-api-key"] === "s3cret");
     expect(withKey.length).toBeGreaterThan(0);
-    expect(withKey.at(-1)!.headers["x-tenant-id"]).toBe("acme");
+    expect(withKey.at(-1)!.headers["x-tenant-id"]).toBeUndefined(); // cross-origin API (the mock): CORS does not allow this header
     expect(withKey.at(-1)!.headers["x-request-id"]).toBeTruthy();
     expect(await page.evaluate(() => JSON.stringify({ ...localStorage }))).not.toContain("s3cret");
     expect(await page.evaluate(() => sessionStorage.getItem("ragoptima.apiKey.v1"))).toContain("s3cret");

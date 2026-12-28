@@ -414,9 +414,10 @@ rendered as disabled "Not yet supported" buttons that never fire a request.
 Current wiring: the screens use the milestone-1 endpoints and the catalog, connector, analytics
 and job endpoints of sections 9-10 (applications, configuration versions, search spaces, datasets,
 background jobs with pause/resume/cancel, importance/sensitivity/recommendations, paired
-comparisons, analytics report). `GET /api/studies` is a client contract that is feature-detected
-until the backend serves it. See [docs/FRONTEND.md](docs/FRONTEND.md)
-for the screen-to-endpoint map, a11y notes and the test setup (201 Vitest tests; Playwright e2e
+comparisons, analytics report) and registered-target studies/jobs (Experiment Builder selectors for
+application, dataset + version, saved search space + version). The studies list uses the documented
+`GET /api/optimization` (falling back to the `/api/studies` alias). See [docs/FRONTEND.md](docs/FRONTEND.md)
+for the screen-to-endpoint map, a11y notes and the test setup (240 Vitest tests; Playwright e2e
 against a stateful mocked backend, plus a live suite).
 
 ## 12. Not built / known limitations

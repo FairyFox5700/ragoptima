@@ -71,6 +71,20 @@ import searchSpaceVersions from "../../e2e/fixtures/search-space-versions.json";
 import searchSpacesList from "../../e2e/fixtures/search-spaces-list.json";
 import studiesList from "../../e2e/fixtures/studies-list.json";
 import validateApp from "../../e2e/fixtures/validate-app.json";
+import targetApplicationCapabilities from "../../e2e/fixtures/target-application-capabilities.json";
+import targetApplications from "../../e2e/fixtures/target-applications.json";
+import targetDatasetVersions from "../../e2e/fixtures/target-dataset-versions.json";
+import targetDatasets from "../../e2e/fixtures/target-datasets.json";
+import targetErrBoth from "../../e2e/fixtures/target-err-both-inline-and-id.json";
+import targetErrSpaceMismatch from "../../e2e/fixtures/target-err-space-mismatch.json";
+import targetErrUnknownDataset from "../../e2e/fixtures/target-err-unknown-dataset.json";
+import targetErrUnknownDatasetVersion from "../../e2e/fixtures/target-err-unknown-dataset-version.json";
+import targetErrVersionNeedsId from "../../e2e/fixtures/target-err-version-needs-id.json";
+import targetJobSucceeded from "../../e2e/fixtures/target-job-succeeded.json";
+import targetSearchSpaceVersions from "../../e2e/fixtures/target-search-space-versions.json";
+import targetSearchSpaces from "../../e2e/fixtures/target-search-spaces.json";
+import targetStart from "../../e2e/fixtures/target-start.json";
+import targetStudiesList from "../../e2e/fixtures/target-studies-list.json";
 
 export const fx = {
   baselineRun, best, capabilities, comparison, datasetStats, evaluations, exportResult, health, parameters,
@@ -84,4 +98,7 @@ export const fx = {
   evaluationsStudy, jobCancelled, jobPaused, jobPausing, jobQueued, jobSucceeded, jobsList, parameterCreated,
   parametersCustom, searchSpaceCreated, searchSpaceValidate, searchSpaceValidateBad, searchSpaceVersions,
   searchSpacesList, studiesList, validateApp,
+  targetApplicationCapabilities, targetApplications, targetDatasetVersions, targetDatasets, targetErrBoth,
+  targetErrSpaceMismatch, targetErrUnknownDataset, targetErrUnknownDatasetVersion, targetErrVersionNeedsId,
+  targetJobSucceeded, targetSearchSpaceVersions, targetSearchSpaces, targetStart, targetStudiesList,
 };

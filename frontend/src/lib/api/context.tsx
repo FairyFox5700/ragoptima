@@ -14,7 +14,9 @@ export function ApiProvider({ client, children }: { client?: ApiClient; children
       createApiClient({
         baseUrl: API_URL,
         getApiKey: () => apiKeyStore.get() || null,
-        getTenant: () => tenantStore.get() || null,
+        // X-Tenant-ID is informational (the backend derives the tenant from the key) and is NOT among the CORS-allowed
+        // request headers, so it is only sent through the same-origin `/backend` proxy, never to a direct cross-origin API.
+        getTenant: () => (/^https?:\/\//i.test(API_URL) ? null : tenantStore.get() || null),
       }),
     [client],
   );

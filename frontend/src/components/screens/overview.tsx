@@ -14,6 +14,7 @@ import { useApi } from "@/lib/api/context";
 import { useDatasetStats, useHealth, useRunBaseline, useStudy } from "@/lib/api/hooks";
 import { useStudies } from "@/lib/api/hooks-platform";
 import { isMissingEndpoint } from "@/lib/api/errors";
+import type { StudyListItem } from "@/lib/api/schemas-platform";
 import { useRun } from "@/lib/api/run-context";
 import { DEMO_REQUEST } from "@/lib/demo";
 import { fmtDate, fmtNumber, shortId } from "@/lib/format";
@@ -66,6 +67,14 @@ function StudyRow({ s }: { s: RememberedStudy }) {
 
 const STUDIES_PAGE = 6;
 
+/** Which registered targets a listed study ran against (ids only; the list has no names). */
+function targetLine(s: StudyListItem): string {
+  const parts = [s.application_id ? `registered application ${shortId(s.application_id, 8)}` : "built-in demo application"];
+  if (s.dataset_id) parts.push(`dataset ${shortId(s.dataset_id, 8)}${s.dataset_version ? ` v${s.dataset_version}` : ""}`);
+  if (s.search_space_id) parts.push(`saved search space ${shortId(s.search_space_id, 8)}`);
+  return parts.join(" · ");
+}
+
 function ServerStudies({ offset, setOffset }: { offset: number; setOffset: (n: number) => void }) {
   const q = useStudies({ limit: STUDIES_PAGE, offset });
   if (q.isPending) return <LoadingState label="Loading studies" rows={3} />;
@@ -80,6 +89,9 @@ function ServerStudies({ offset, setOffset }: { offset: number; setOffset: (n: n
             <div className="min-w-0">
               <p className="font-semibold">{s.name}</p>
               <p className="font-mono text-xs text-muted-foreground">{shortId(s.id, 13)}…</p>
+              <p className="text-xs text-muted-foreground" data-testid="study-target">
+                {targetLine(s)}
+              </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant={s.status === "completed" ? "success" : "primary"}>{s.status}</Badge>
@@ -158,7 +170,7 @@ export function OverviewScreen() {
         />
         <Stat label="Application" value={health.data ? (health.data.adapter.healthy ? "Connected" : "Unhealthy") : "…"} hint={health.data?.adapter.detail} />
         <Stat label="Dataset cases" value={stats.data ? fmtNumber(stats.data.n_cases) : "…"} hint={stats.data ? `${stats.data.n_documents} documents · ${stats.data.name}` : undefined} />
-        <Stat label={serverList ? "Studies" : "Studies in this browser"} value={listProbe.data ? listProbe.data.total : studies.length} hint={listProbe.data ? "from GET /api/studies" : "remembered ids"} />
+        <Stat label={serverList ? "Studies" : "Studies in this browser"} value={listProbe.data ? listProbe.data.total : studies.length} hint={listProbe.data ? "from GET /api/optimization" : "remembered ids"} />
       </dl>
 
       {health.isError ? <ErrorState className="mb-6" error={health.error} onRetry={() => void health.refetch()} /> : null}
@@ -221,7 +233,7 @@ export function OverviewScreen() {
                 ))}
               </ul>
             )}
-            {serverList ? null : <Callout title="API gap">This backend has no GET /api/studies yet, so this list is kept in this browser (per tenant). Studies are still verified against GET /api/optimization/{"{id}"}.</Callout>}
+            {serverList ? null : <Callout title="API gap">This backend has no GET /api/optimization yet (the studies list), so this list is kept in this browser (per tenant). Studies are still verified against GET /api/optimization/{"{id}"}.</Callout>}
           </CardContent>
         </Card>
       </div>

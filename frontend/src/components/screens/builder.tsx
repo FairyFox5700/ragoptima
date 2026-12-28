@@ -7,10 +7,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, Input, Select } from "@/components/ui/form";
+import { SavedSpacePicker, TargetCard, targetSummary } from "@/components/screens/builder-target";
 import { Callout, ErrorState, LoadingState, NotSupported, PageHeader, describeError } from "@/components/state";
 import { isMissingEndpoint } from "@/lib/api/errors";
 import { useCapabilities, useParameters, useEvaluations } from "@/lib/api/hooks";
-import { useDeleteSearchSpace, useSaveSearchSpace, useSearchSpaces, useValidateSearchSpace } from "@/lib/api/hooks-catalog";
+import { useApplicationCapabilities, useDeleteSearchSpace, useSaveSearchSpace, useSearchSpaces, useValidateSearchSpace } from "@/lib/api/hooks-catalog";
 import { useSubmitJob } from "@/lib/api/hooks-platform";
 import { useRun } from "@/lib/api/run-context";
 import { ALGORITHMS, MAX_API_TRIALS, MAX_JOB_TRIALS, MODES, type Algorithm, type JobRequest, type Parameter } from "@/lib/api/schemas";
@@ -335,7 +336,10 @@ export function BuilderScreen() {
     const keys = m ? Object.entries(m).filter(([, v]) => v !== null).map(([k]) => k) : [];
     return keys.length > 0 ? keys : ["answer_correctness", "faithfulness", "hallucination_rate", "p95_latency_ms", "cost_per_query"];
   }, [baselineEvals.data]);
-  const supported = caps.data ? new Set(caps.data.supported_parameters) : null;
+  // Parameters the chosen application can tune: its own discovered capabilities, else the default application's.
+  const appCaps = useApplicationCapabilities(form.target.applicationId || null, false);
+  const supportedList: string[] | null = form.target.applicationId ? (appCaps.data ? appCaps.data.capabilities.supported_parameters : null) : (caps.data?.supported_parameters ?? null);
+  const supported = supportedList ? new Set(supportedList) : null;
   const running = run.phase === "running";
 
   function set(f: BuilderForm) {
@@ -364,7 +368,7 @@ export function BuilderScreen() {
       router.push("/live");
       return;
     }
-    const res = buildStartRequest(form, params.data ?? [], caps.data?.supported_parameters ?? null);
+    const res = buildStartRequest(form, params.data ?? [], supportedList);
     if (!res.ok) {
       setErrors(res.errors);
       return;
@@ -381,7 +385,7 @@ export function BuilderScreen() {
       request = DEMO_REQUEST as JobRequest;
       setErrors({});
     } else {
-      const res = buildJobRequest(form, params.data ?? [], caps.data?.supported_parameters ?? null);
+      const res = buildJobRequest(form, params.data ?? [], supportedList);
       if (!res.ok) {
         setErrors(res.errors);
         return;
@@ -408,7 +412,7 @@ export function BuilderScreen() {
   const ro = demo;
   return (
     <>
-      <PageHeader title="Experiment Builder" description="Define what to optimize, where to search and how much to spend. The request is sent to POST /api/optimization/start." />
+      <PageHeader title="Experiment Builder" description="Define what to optimize, what it runs against, where to search and how much to spend. Run now (POST /api/optimization/start) or in the background (POST /api/jobs/optimization)." />
       {demo ? (
         <Callout tone="info" title="Demo mode pins the inputs" className="mb-5">
           Starting uses the fixed request: <code className="font-mono">{JSON.stringify({ algorithm: DEMO_REQUEST.algorithm, mode: DEMO_REQUEST.mode, max_trials: DEMO_REQUEST.max_trials, seed: DEMO_REQUEST.seed })}</code>. Turn demo mode off to edit.
@@ -462,20 +466,24 @@ export function BuilderScreen() {
           </CardContent>
         </Card>
 
+        <TargetCard form={form} setForm={set} errors={errors} demo={demo} />
+
         <Card>
           <CardHeader>
-            <CardTitle>3 · Search space</CardTitle>
+            <CardTitle>4 · Search space</CardTitle>
             <CardDescription>Which parameters the optimizer may change. Unsupported parameters are rejected before any spend.</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
-            <Field id="b-space" label="Search space" hint={form.searchSpace === "demo" || demo ? "The backend's built-in legal-RAG search space (12 parameters with narrowed ranges)." : "Pick parameters and optionally narrow their ranges."}>
+            <Field id="b-space" label="Search space" error={form.searchSpace === "demo" && !demo ? errors.search_space : undefined} hint={form.searchSpace === "demo" || demo ? "The backend's built-in legal-RAG search space (12 parameters with narrowed ranges)." : form.searchSpace === "saved" ? "A saved search space of your tenant, pinned to an immutable version." : "Pick parameters and optionally narrow their ranges."}>
               {(a) => (
-                <Select {...a} value={demo ? "demo" : form.searchSpace} disabled={ro} onChange={(e) => set({ ...form, searchSpace: e.target.value as "demo" | "custom" })}>
+                <Select {...a} value={demo ? "demo" : form.searchSpace} disabled={ro} onChange={(e) => set({ ...form, searchSpace: e.target.value as BuilderForm["searchSpace"] })}>
                   <option value="demo">Built-in demo search space</option>
                   <option value="custom">Custom selection</option>
+                  <option value="saved">Saved search space (registered)</option>
                 </Select>
               )}
             </Field>
+            {!demo && form.searchSpace === "saved" ? <SavedSpacePicker form={form} setForm={set} errors={errors} /> : null}
             {!demo ? <SavedSearchSpaces form={form} setForm={set} params={params.data} supported={supported} /> : null}
             {!demo && form.searchSpace === "custom" ? (
               <>
@@ -492,7 +500,7 @@ export function BuilderScreen() {
 
         <Card>
           <CardHeader>
-            <CardTitle>4 · Budget</CardTitle>
+            <CardTitle>5 · Budget</CardTitle>
             <CardDescription>At least one hard limit is required: loops are never unbounded.</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -519,6 +527,10 @@ export function BuilderScreen() {
             Fix {Object.keys(errors).length} field{Object.keys(errors).length === 1 ? "" : "s"} marked above before starting.
           </div>
         ) : null}
+
+        <p className="text-sm" data-testid="target-summary">
+          <strong>Runs against:</strong> {demo ? "built-in demo application · built-in demo dataset · built-in demo search space" : targetSummary(form)}
+        </p>
 
         <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-start">
           <div className="flex flex-col gap-2">

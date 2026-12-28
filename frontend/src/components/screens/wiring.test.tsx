@@ -318,7 +318,7 @@ describe("Analytics (wired)", () => {
 });
 
 describe("Studies list (wired)", () => {
-  it("lists the tenant's studies from GET /api/studies with pagination", async () => {
+  it("lists the tenant's studies from GET /api/optimization with pagination", async () => {
     const studies = vi.fn(async () => structuredClone({ ...fx.studiesList, total: 14 }));
     renderApp(<OverviewScreen />, mockClient({ studies }));
     const list = await screen.findByRole("list", { name: "Studies" });
@@ -330,7 +330,7 @@ describe("Studies list (wired)", () => {
 
   it("falls back to browser-remembered studies when the endpoint does not exist", async () => {
     renderApp(<OverviewScreen />);
-    expect(await screen.findByText(/no GET \/api\/studies yet/i)).toBeVisible();
+    expect(await screen.findByText(/no GET \/api\/optimization yet/i)).toBeVisible();
   });
 });
 

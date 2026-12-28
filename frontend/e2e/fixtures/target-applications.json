@@ -1,0 +1,230 @@
+{
+ "total": 3,
+ "limit": 50,
+ "offset": 0,
+ "sort": "name",
+ "order": "asc",
+ "items": [
+  {
+   "id": "c5184295-f6ae-4d76-8480-a9f799ec0436",
+   "tenant_id": "acme",
+   "name": "contracts-rag",
+   "type": "blackbox_http",
+   "description": "fixture app",
+   "spec": {
+    "kind": "blackbox_http",
+    "base_url": "http://127.0.0.1:35541/api",
+    "description": "",
+    "simulated": false,
+    "request": {
+     "method": "POST",
+     "path": "/v1/query",
+     "question_path": "input.question",
+     "body_template": {
+      "options": {}
+     },
+     "query_params": {}
+    },
+    "response": {
+     "answer_path": "data.answer",
+     "documents_path": "data.sources",
+     "document": {
+      "id_path": "doc",
+      "chunk_id_path": null,
+      "text_path": "content",
+      "score_path": "sim"
+     },
+     "citations_path": "data.citations",
+     "abstained_path": "data.abstained",
+     "latency_ms_path": "meta.latency_ms",
+     "input_tokens_path": "meta.usage.in",
+     "output_tokens_path": "meta.usage.out",
+     "metadata_paths": {}
+    },
+    "auth": {
+     "type": "bearer",
+     "secret_ref": "conn:rag-prod#api_key",
+     "username": null,
+     "header_name": "X-API-Key",
+     "query_param": "api_key"
+    },
+    "headers": {},
+    "timeouts": {
+     "connect_seconds": 2.0,
+     "read_seconds": 5.0,
+     "total_seconds": 10.0
+    },
+    "retries": {
+     "max_retries": 1,
+     "backoff_seconds": 0.01,
+     "backoff_multiplier": 2.0,
+     "max_backoff_seconds": 10.0,
+     "retry_on_status": [
+      429,
+      502,
+      503,
+      504
+     ],
+     "retry_on_timeout": true,
+     "respect_retry_after": true
+    },
+    "limits": {
+     "max_request_bytes": 1048576,
+     "max_response_bytes": 5242880,
+     "max_documents": 100
+    },
+    "parameters": {
+     "top_k": {
+      "target": "body",
+      "path": "options.k",
+      "value_map": {},
+      "mode": "per_request"
+     },
+     "chunk_size": {
+      "target": "header",
+      "path": "X-Chunk-Size",
+      "value_map": {},
+      "mode": "reindex"
+     }
+    },
+    "custom_parameters": [],
+    "baseline_configuration": {
+     "top_k": 1
+    },
+    "health": {
+     "path": "/health",
+     "method": "GET",
+     "expected_status": [
+      200
+     ]
+    },
+    "discovery": null
+   },
+   "spec_hash": "5c47e3e1a7f8d6bbe82d581653c0954621b1a34b6b94fd28b439b8d91f9ba3c5",
+   "version": 1,
+   "builtin": false,
+   "last_test": null,
+   "last_test_at": null,
+   "created_at": "2026-12-28T02:40:40.964246",
+   "updated_at": "2026-12-28T02:40:40.964249"
+  },
+  {
+   "id": "a521492e-25e8-446a-bca9-1f4b27e3ff0e",
+   "tenant_id": "acme",
+   "name": "other-rag",
+   "type": "blackbox_http",
+   "description": "second app",
+   "spec": {
+    "kind": "blackbox_http",
+    "base_url": "http://127.0.0.1:35541/api",
+    "description": "",
+    "simulated": false,
+    "request": {
+     "method": "POST",
+     "path": "/v1/query",
+     "question_path": "input.question",
+     "body_template": {
+      "options": {}
+     },
+     "query_params": {}
+    },
+    "response": {
+     "answer_path": "data.answer",
+     "documents_path": "data.sources",
+     "document": {
+      "id_path": "doc",
+      "chunk_id_path": null,
+      "text_path": "content",
+      "score_path": "sim"
+     },
+     "citations_path": "data.citations",
+     "abstained_path": "data.abstained",
+     "latency_ms_path": "meta.latency_ms",
+     "input_tokens_path": "meta.usage.in",
+     "output_tokens_path": "meta.usage.out",
+     "metadata_paths": {}
+    },
+    "auth": {
+     "type": "bearer",
+     "secret_ref": "conn:rag-prod#api_key",
+     "username": null,
+     "header_name": "X-API-Key",
+     "query_param": "api_key"
+    },
+    "headers": {},
+    "timeouts": {
+     "connect_seconds": 2.0,
+     "read_seconds": 5.0,
+     "total_seconds": 10.0
+    },
+    "retries": {
+     "max_retries": 1,
+     "backoff_seconds": 0.01,
+     "backoff_multiplier": 2.0,
+     "max_backoff_seconds": 10.0,
+     "retry_on_status": [
+      429,
+      502,
+      503,
+      504
+     ],
+     "retry_on_timeout": true,
+     "respect_retry_after": true
+    },
+    "limits": {
+     "max_request_bytes": 1048576,
+     "max_response_bytes": 5242880,
+     "max_documents": 100
+    },
+    "parameters": {
+     "top_k": {
+      "target": "body",
+      "path": "options.k",
+      "value_map": {},
+      "mode": "per_request"
+     },
+     "chunk_size": {
+      "target": "header",
+      "path": "X-Chunk-Size",
+      "value_map": {},
+      "mode": "reindex"
+     }
+    },
+    "custom_parameters": [],
+    "baseline_configuration": {
+     "top_k": 1
+    },
+    "health": {
+     "path": "/health",
+     "method": "GET",
+     "expected_status": [
+      200
+     ]
+    },
+    "discovery": null
+   },
+   "spec_hash": "5c47e3e1a7f8d6bbe82d581653c0954621b1a34b6b94fd28b439b8d91f9ba3c5",
+   "version": 1,
+   "builtin": false,
+   "last_test": null,
+   "last_test_at": null,
+   "created_at": "2026-12-28T02:40:40.987227",
+   "updated_at": "2026-12-28T02:40:40.987230"
+  },
+  {
+   "id": "demo",
+   "tenant_id": "_builtin",
+   "name": "synthetic-legal-demo",
+   "type": "synthetic",
+   "description": "Deterministic simulated legal RAG used by the demo (SIMULATED).",
+   "spec": {},
+   "spec_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+   "version": 1,
+   "builtin": true,
+   "last_test": null,
+   "last_test_at": null,
+   "created_at": "2026-12-28T02:40:40.738785",
+   "updated_at": "2026-12-28T02:40:40.738789"
+  }
+ ]
+}

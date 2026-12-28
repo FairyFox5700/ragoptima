@@ -1,0 +1,6 @@
+{
+ "error": {
+  "code": "invalid_request",
+  "message": "1 validation error for TargetSelection\n  Value error, dataset_version needs dataset_id [type=value_error, input_value={'dataset_version': 1}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.14/v/value_error"
+ }
+}

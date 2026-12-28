@@ -1,0 +1,23 @@
+{
+ "study_id": "d8358775-06a1-4ff9-8ecb-437ea3259946",
+ "status": "completed",
+ "stop_reason": "max_trials",
+ "n_trials": 3,
+ "baseline_score": 0.29379411764705887,
+ "best_score": 0.5288235294117647,
+ "improvement": 0.23502941176470582,
+ "baseline_config": {
+  "chunk_size": 1000,
+  "top_k": 1
+ },
+ "winner_config": {
+  "chunk_size": 1000,
+  "top_k": 4
+ },
+ "winner_config_id": "eba238c1-85b2-4332-99af-4b8dfbf91034",
+ "selected_on": "validation",
+ "total_search_cost": 0.02448,
+ "holdout_improvement": 0.23502941176470582,
+ "simulated": false,
+ "notice": "Live measurements."
+}
