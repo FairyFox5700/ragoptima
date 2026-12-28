@@ -1,0 +1,85 @@
+{
+ "application_id": "demo",
+ "ok": true,
+ "steps": [
+  {
+   "step": "definition",
+   "ok": true,
+   "detail": "definition is valid",
+   "duration_ms": 1.6
+  },
+  {
+   "step": "connect",
+   "ok": true,
+   "detail": "connected",
+   "duration_ms": 0.0
+  },
+  {
+   "step": "health",
+   "ok": true,
+   "detail": "synthetic pipeline ready",
+   "duration_ms": 0.0
+  }
+ ],
+ "duration_ms": 1.7,
+ "capabilities": {
+  "simulated": true,
+  "supported_parameters": [
+   "chunk_size",
+   "chunk_overlap",
+   "chunking_strategy",
+   "embedding_model",
+   "retrieval_strategy",
+   "top_k",
+   "bm25_weight",
+   "reranker_enabled",
+   "reranker_candidate_pool",
+   "temperature",
+   "max_output_tokens",
+   "system_prompt_version",
+   "abstention_threshold"
+  ],
+  "unsupported_parameters": [
+   "semantic_chunk_threshold",
+   "parent_chunk_size",
+   "child_chunk_size",
+   "metadata_extraction_enabled",
+   "document_cleaning_enabled",
+   "embedding_dimensions",
+   "normalization",
+   "similarity_metric"
+  ],
+  "requires_reindex": [
+   "chunk_size",
+   "chunk_overlap",
+   "chunking_strategy",
+   "embedding_model"
+  ],
+  "per_request": [
+   "retrieval_strategy",
+   "top_k",
+   "bm25_weight",
+   "reranker_enabled",
+   "reranker_candidate_pool",
+   "temperature",
+   "max_output_tokens",
+   "system_prompt_version",
+   "abstention_threshold"
+  ],
+  "requires_infrastructure_change": [],
+  "retrieval_methods": [
+   "dense",
+   "sparse",
+   "hybrid",
+   "multi_query"
+  ],
+  "embedding_providers": [
+   "simulated"
+  ],
+  "generation_providers": [
+   "simulated"
+  ],
+  "unsupported_reasons": {},
+  "notes": []
+ }
+}

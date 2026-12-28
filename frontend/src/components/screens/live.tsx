@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,11 +10,15 @@ import { Progress } from "@/components/ui/progress";
 import { Table, TableWrap, Td, Th } from "@/components/ui/table";
 import { TrialScoreChart } from "@/components/charts/trial-score-chart";
 import { ProtocolFlow } from "@/components/study/protocol-flow";
-import { Callout, EmptyState, ErrorState, InlineLink, LoadingState, NotSupported, PageHeader, Stat } from "@/components/state";
+import { Field, Select } from "@/components/ui/form";
+import { Callout, EmptyState, ErrorState, InlineLink, LoadingState, PageHeader, Stat } from "@/components/state";
 import { useAllTrials, useStudy } from "@/lib/api/hooks";
+import { useJob, useJobControl, useJobs } from "@/lib/api/hooks-platform";
+import { isApiError, isMissingEndpoint } from "@/lib/api/errors";
 import { useRun } from "@/lib/api/run-context";
 import type { Study, Trial } from "@/lib/api/schemas";
-import { fmtDuration, fmtMetric, fmtNumber, fmtSigned } from "@/lib/format";
+import { isTerminal, jobActions, jobProgress, JOB_STATUSES, type Job } from "@/lib/api/schemas-platform";
+import { fmtDate, fmtDuration, fmtMetric, fmtNumber, fmtSigned, shortId } from "@/lib/format";
 import { protocolStages } from "@/lib/protocol";
 import { studiesStore } from "@/lib/stores";
 
@@ -79,12 +84,188 @@ function BudgetBars({ study, trials, elapsedS }: { study: Study; trials: readonl
   );
 }
 
+const STATUS_VARIANT: Record<string, "primary" | "success" | "destructive" | "warning" | "neutral"> = {
+  queued: "neutral",
+  running: "primary",
+  paused: "warning",
+  succeeded: "success",
+  failed: "destructive",
+  cancelled: "neutral",
+};
+
+function JobPanel({ job }: { job: Job }) {
+  const ctl = useJobControl();
+  const acts = jobActions(job);
+  const p = jobProgress(job);
+  const errorText = job.error === null || job.error === undefined ? null : typeof job.error === "string" ? job.error : JSON.stringify(job.error);
+  const result = job.result as { study_id?: string; n_trials?: number; stop_reason?: string; best_score?: number; holdout_improvement?: number } | null;
+  return (
+    <Card data-testid="job-panel">
+      <CardHeader>
+        <div className="flex flex-wrap items-center gap-2">
+          <CardTitle>Background job</CardTitle>
+          <Badge variant={STATUS_VARIANT[job.status] ?? "neutral"} role="status" data-testid="job-status">
+            {job.display_status}
+          </Badge>
+          <Badge variant="outline">
+            attempt {job.attempt} / {job.max_attempts}
+          </Badge>
+        </div>
+        <CardDescription>
+          <span className="break-all font-mono text-xs">{job.id}</span> · tenant {job.tenant_id} · queued {fmtDate(job.created_at)}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Stat label="State" value={job.display_status} hint={job.control !== "none" ? `${job.control} requested: honoured after the current trial` : undefined} />
+          <Stat label="Trials this attempt" value={p.trials ?? "—"} hint={job.progress["last_trial"] !== undefined ? `last trial #${String(job.progress["last_trial"])}` : undefined} />
+          <Stat label="Best score (this attempt)" value={p.best === null ? "—" : fmtNumber(p.best, 4)} hint="train partition" />
+          <Stat label="Finished" value={job.finished_at ? fmtDate(job.finished_at) : "—"} />
+        </dl>
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Job controls">
+          <Button variant="outline" disabled={!acts.pause || ctl.isPending} onClick={() => ctl.mutate({ id: job.id, action: "pause" })}>
+            Pause
+          </Button>
+          <Button variant="outline" disabled={!acts.resume || ctl.isPending} onClick={() => ctl.mutate({ id: job.id, action: "resume" })}>
+            Resume
+          </Button>
+          <Button variant="outline" disabled={!acts.cancel || ctl.isPending} onClick={() => ctl.mutate({ id: job.id, action: "cancel" })}>
+            Cancel job
+          </Button>
+        </div>
+        <p className="text-xs text-muted-foreground">Pause and cancel are cooperative: a running job stops after its current trial. Grid search keeps no checkpoint and cannot be paused.</p>
+        {ctl.isError ? <ErrorState error={ctl.error} title="The job could not be changed" /> : null}
+        {errorText ? <Callout tone="danger" title="The job reported an error">{errorText}</Callout> : null}
+        {job.status === "succeeded" && result ? (
+          <Callout tone="success" title="Job finished">
+            Stopped on <strong>{result.stop_reason}</strong> after {result.n_trials} trials
+            {typeof result.best_score === "number" ? `, best score ${fmtNumber(result.best_score, 4)}` : ""}
+            {typeof result.holdout_improvement === "number" ? `, holdout change ${fmtSigned(result.holdout_improvement, 4)}` : ""}.
+          </Callout>
+        ) : null}
+        {job.study_id ? (
+          <div className="flex flex-wrap gap-2">
+            <Button asChild size="sm" variant="outline">
+              <Link href={`/explorer?study=${encodeURIComponent(job.study_id)}`}>Explore trials</Link>
+            </Button>
+            <Button asChild size="sm" variant="outline">
+              <Link href={`/compare?study=${encodeURIComponent(job.study_id)}`}>Compare on holdout</Link>
+            </Button>
+            <Button asChild size="sm" variant="outline">
+              <Link href={`/recommendations?study=${encodeURIComponent(job.study_id)}`}>Recommendations</Link>
+            </Button>
+          </div>
+        ) : null}
+      </CardContent>
+    </Card>
+  );
+}
+
+function JobsList({ selected }: { selected: string | null }) {
+  const [status, setStatus] = useState("");
+  const [offset, setOffset] = useState(0);
+  const PAGE_SIZE = 10;
+  const q = useJobs({ limit: PAGE_SIZE, offset, status: status || undefined });
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Background jobs</CardTitle>
+        <CardDescription>Jobs of your tenant, newest first. Studies started with “Run in background” appear here.</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        <Field id="jobs-status" label="Status">
+          {(a) => (
+            <Select
+              {...a}
+              value={status}
+              onChange={(e) => {
+                setStatus(e.target.value);
+                setOffset(0);
+              }}
+            >
+              <option value="">All</option>
+              {JOB_STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        {q.isPending ? <LoadingState label="Loading jobs" rows={2} /> : null}
+        {q.isError ? (
+          isMissingEndpoint(q.error) ? (
+            <Callout title="Background jobs are not available">This backend has no /api/jobs endpoint (it predates the platform layer); studies can only be run synchronously.</Callout>
+          ) : (
+            <ErrorState error={q.error} onRetry={() => void q.refetch()} />
+          )
+        ) : null}
+        {q.data ? (
+          q.data.items.length === 0 ? (
+            <EmptyState title="No jobs" description={<>Submit one from the <InlineLink href="/experiments/new">Experiment Builder</InlineLink> with “Run in background”.</>} />
+          ) : (
+            <>
+              <TableWrap label="Background jobs">
+                <Table>
+                  <thead>
+                    <tr>
+                      <Th>Job</Th>
+                      <Th>Status</Th>
+                      <Th className="text-right">Trials</Th>
+                      <Th>Created</Th>
+                      <Th>Open</Th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {q.data.items.map((j) => (
+                      <tr key={j.id} aria-current={j.id === selected ? "true" : undefined}>
+                        <Td className="font-mono text-xs">{shortId(j.id, 8)}</Td>
+                        <Td>
+                          <Badge variant={STATUS_VARIANT[j.status] ?? "neutral"}>{j.display_status}</Badge>
+                        </Td>
+                        <Td className="text-right">{jobProgress(j).trials ?? "—"}</Td>
+                        <Td>{fmtDate(j.created_at)}</Td>
+                        <Td>
+                          <Button asChild size="sm" variant={j.id === selected ? "default" : "outline"}>
+                            <Link href={`/live?job=${encodeURIComponent(j.id)}`} aria-label={`Open job ${shortId(j.id, 8)}`} aria-current={j.id === selected ? "true" : undefined}>
+                              Open
+                            </Link>
+                          </Button>
+                        </Td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </Table>
+              </TableWrap>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button variant="outline" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}>
+                  Previous
+                </Button>
+                <Button variant="outline" disabled={offset + PAGE_SIZE >= q.data.total} onClick={() => setOffset(offset + PAGE_SIZE)}>
+                  Next
+                </Button>
+                <span className="text-sm text-muted-foreground tabular">
+                  {offset + 1}–{Math.min(offset + PAGE_SIZE, q.data.total)} of {q.data.total}
+                </span>
+              </div>
+            </>
+          )
+        ) : null}
+      </CardContent>
+    </Card>
+  );
+}
+
 export function LiveScreen() {
   const run = useRun();
+  const sp = useSearchParams();
+  const jobId = sp.get("job");
+  const job = useJob(jobId);
   const remembered = studiesStore.use();
-  const targetId = run.studyId ?? (run.phase === "idle" ? (remembered[0]?.id ?? null) : null);
+  const targetId = jobId ? (job.data?.study_id ?? null) : (run.studyId ?? (run.phase === "idle" ? (remembered[0]?.id ?? null) : null));
   const study = useStudy(targetId, { pollWhileRunning: true });
-  const inFlight = run.phase === "running" || study.data?.status === "running" || study.data?.status === "created";
+  const jobRunning = !!job.data && !isTerminal(job.data) && job.data.status === "running";
+  const inFlight = run.phase === "running" || study.data?.status === "running" || study.data?.status === "created" || jobRunning;
   const trials = useAllTrials(targetId, { poll: inFlight });
   const now = useNow(inFlight);
 
@@ -97,15 +278,29 @@ export function LiveScreen() {
   const header = (
     <PageHeader
       title="Live Optimization"
-      description="Trial-by-trial progress of the current study. The backend runs studies synchronously, so progress is read by polling its evaluation and trial endpoints."
+      description="Trial-by-trial progress of the current study. Studies started with “Run in background” are jobs you can pause, resume and cancel; synchronous studies are followed by polling their evaluation and trial endpoints."
     />
   );
+
+  const jobBlock = jobId ? (
+    job.isPending ? (
+      <LoadingState label="Loading job" rows={2} />
+    ) : job.isError ? (
+      <ErrorState error={job.error} onRetry={() => void job.refetch()} title={isApiError(job.error) && job.error.isNotFound ? "This job does not exist for your tenant" : undefined} />
+    ) : (
+      <JobPanel job={job.data} />
+    )
+  ) : null;
 
   if (!targetId && run.phase === "idle") {
     return (
       <>
         {header}
-        <EmptyState title="No study is running" description={<>Configure one in the <InlineLink href="/experiments/new">Experiment Builder</InlineLink> (or switch on demo mode and run the deterministic demo from the Overview).</>} />
+        <div className="grid gap-6">
+          {jobBlock}
+          {!jobId ? <EmptyState title="No study is running" description={<>Configure one in the <InlineLink href="/experiments/new">Experiment Builder</InlineLink> (or switch on demo mode and run the deterministic demo from the Overview).</>} /> : null}
+          <JobsList selected={jobId} />
+        </div>
       </>
     );
   }
@@ -114,6 +309,7 @@ export function LiveScreen() {
     <>
       {header}
       <div className="grid gap-6">
+        {jobBlock}
         {run.phase === "error" ? (
           <ErrorState
             error={run.error}
@@ -149,7 +345,7 @@ export function LiveScreen() {
                 <BudgetBars study={study.data} trials={list} elapsedS={elapsedS} />
               </>
             ) : null}
-            <NotSupported id="live-control" label="Pause / resume / cancel" reason="Pause/resume/cancel exist only for background jobs (POST /api/jobs/{id}/pause|resume|cancel); studies started from this screen run synchronously and can only be waited out, bounded by their hard budget." />
+            {!jobId ? <p className="text-xs text-muted-foreground">This study runs synchronously and can only be waited out (bounded by its hard budget). Start it with “Run in background” in the Experiment Builder to get pause, resume and cancel.</p> : null}
           </CardContent>
         </Card>
 
@@ -216,6 +412,8 @@ export function LiveScreen() {
             </CardContent>
           </Card>
         ) : null}
+
+        <JobsList selected={jobId} />
       </div>
     </>
   );

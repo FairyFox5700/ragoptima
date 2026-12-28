@@ -1,0 +1,48 @@
+{
+ "total": 2,
+ "items": [
+  {
+   "id": "overlap_lt_chunk_size",
+   "message": "chunk_overlap must be smaller than chunk_size",
+   "requires": [
+    "chunk_overlap",
+    "chunk_size"
+   ],
+   "source": "builtin",
+   "spec": {
+    "id": "overlap_lt_chunk_size",
+    "message": "chunk_overlap must be smaller than chunk_size",
+    "kind": "lt",
+    "left": "chunk_overlap",
+    "right_param": "chunk_size",
+    "right_value": null,
+    "when": {}
+   },
+   "exportable": true
+  },
+  {
+   "id": "top_k_le_candidate_pool",
+   "message": "top_k must not exceed reranker_candidate_pool when reranking is enabled",
+   "requires": [
+    "top_k",
+    "reranker_candidate_pool",
+    "reranker_enabled"
+   ],
+   "source": "builtin",
+   "spec": {
+    "id": "top_k_le_candidate_pool",
+    "message": "top_k must not exceed reranker_candidate_pool when reranking is enabled",
+    "kind": "le",
+    "left": "top_k",
+    "right_param": "reranker_candidate_pool",
+    "right_value": null,
+    "when": {
+     "reranker_enabled": [
+      true
+     ]
+    }
+   },
+   "exportable": true
+  }
+ ]
+}

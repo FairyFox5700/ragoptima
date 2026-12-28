@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableWrap, Td, Th } from "@/components/ui/table";
+import { AnalyticsReportPanel } from "@/components/analysis/backend-analytics";
 import { ConfigDiffTable, MetricsTable, VerdictBadge } from "@/components/analysis/shared";
 import { ProtocolFlow } from "@/components/study/protocol-flow";
 import { StudyScope } from "@/components/study/study-scope";
@@ -180,6 +181,8 @@ function Body({ study }: { study: Study }) {
           </ul>
         </CardContent>
       </Card>
+
+      <AnalyticsReportPanel studyId={study.id} />
     </div>
   );
 }

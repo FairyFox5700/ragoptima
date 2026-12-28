@@ -8,6 +8,7 @@ import { Table, TableWrap, Td, Th } from "@/components/ui/table";
 import { ChartFrame, CHART_COLORS } from "@/components/charts/chart-frame";
 import { ForestBar } from "@/components/charts/forest-bar";
 import { ConfigDiffTable, DeltaText } from "@/components/analysis/shared";
+import { PairedComparisonPanel } from "@/components/analysis/backend-analytics";
 import { StudyScope } from "@/components/study/study-scope";
 import { Callout, EmptyState, ErrorState, LoadingState } from "@/components/state";
 import { useComparison } from "@/lib/api/hooks";
@@ -164,7 +165,12 @@ function Loader({ study }: { study: Study }) {
 export function CompareScreen() {
   return (
     <StudyScope title="Comparison Studio" description="Baseline vs optimized configuration on the untouched holdout set, with confidence intervals and regression checks." pollWhileRunning>
-      {(study) => <Loader study={study} />}
+      {(study) => (
+        <div className="grid gap-6">
+          <Loader study={study} />
+          <PairedComparisonPanel studyId={study.id} />
+        </div>
+      )}
     </StudyScope>
   );
 }

@@ -1,0 +1,6 @@
+{
+ "error": {
+  "code": "invalid_document",
+  "message": "CSV needs a 'question' column (aliases: query, prompt)"
+ }
+}

@@ -1,4 +1,4 @@
-import { MAX_API_TRIALS, StartRequest, type Algorithm, type Mode, type Objective, type ObjectiveConstraint, type Parameter, type ParamValue, type SearchSpace } from "@/lib/api/schemas";
+import { JobRequest, MAX_API_TRIALS, MAX_JOB_SECONDS, MAX_JOB_TRIALS, MAX_SYNC_SECONDS, StartRequest, type Algorithm, type Mode, type Objective, type ObjectiveConstraint, type Parameter, type ParamValue, type SearchSpace } from "@/lib/api/schemas";
 
 /** Form state of the Experiment Builder. Numbers are kept as strings so partial input is representable. */
 export interface ParamSelection {
@@ -46,6 +46,8 @@ export const initialForm: BuilderForm = {
 
 export type FormErrors = Record<string, string>;
 export type BuildResult = { ok: true; request: StartRequest } | { ok: false; errors: FormErrors };
+export type JobBuildResult = { ok: true; request: JobRequest } | { ok: false; errors: FormErrors };
+export type SpaceBuildResult = { ok: true; space: SearchSpace } | { ok: false; errors: FormErrors };
 
 function num(s: string): number | null | "bad" {
   const t = s.trim();
@@ -63,8 +65,72 @@ function coerceChoice(p: Parameter, raw: string): ParamValue {
   return Number(raw);
 }
 
-export function buildStartRequest(form: BuilderForm, registry: readonly Parameter[], supported: readonly string[] | null): BuildResult {
+/**
+ * The custom search-space selection of the form as a backend `SearchSpace` (the same object
+ * `POST /api/search-spaces` stores and `StartRequest.search_space` accepts).
+ */
+function spaceFromForm(form: BuilderForm, registry: readonly Parameter[], supported: readonly string[] | null, errors: FormErrors): SearchSpace {
+  const parameters: SearchSpace["parameters"] = {};
+  for (const p of registry) {
+    const sel = form.params[p.id];
+    if (!sel?.enabled) continue;
+    if (supported && !supported.includes(p.id)) {
+      errors[`params.${p.id}`] = `${p.display_name} is not supported by the connected application.`;
+      continue;
+    }
+    if (p.type === "int" || p.type === "float") {
+      const lo = num(sel.min);
+      const hi = num(sel.max);
+      if (lo === "bad" || hi === "bad") errors[`params.${p.id}`] = "Range bounds must be numbers.";
+      else if (lo !== null && hi !== null && lo > hi) errors[`params.${p.id}`] = "Minimum is greater than maximum.";
+      else if ((lo !== null && p.minimum !== null && lo < p.minimum) || (hi !== null && p.maximum !== null && hi > p.maximum)) errors[`params.${p.id}`] = `Range must stay within [${p.minimum}, ${p.maximum}].`;
+      else parameters[p.id] = lo === null && hi === null ? null : { minimum: lo, maximum: hi };
+    } else {
+      parameters[p.id] = sel.choices.length > 0 ? { choices: sel.choices.map((c) => coerceChoice(p, c)) } : null;
+    }
+  }
+  if (Object.keys(parameters).length === 0 && !Object.keys(errors).some((k) => k.startsWith("params."))) errors.search_space = "Select at least one parameter to tune.";
+  const gp = num(form.gridPoints);
+  if (form.algorithm === "grid" && (gp === null || gp === "bad" || !Number.isInteger(gp) || gp < 2)) errors.grid_points = "Grid points must be a whole number ≥ 2.";
+  return { parameters, grid_points: typeof gp === "number" && gp >= 2 ? gp : 3 };
+}
+
+/** Validates only the search-space part of the form (used to validate/save a search space on its own). */
+export function buildSearchSpace(form: BuilderForm, registry: readonly Parameter[], supported: readonly string[] | null): SpaceBuildResult {
   const errors: FormErrors = {};
+  const space = spaceFromForm({ ...form, algorithm: "tpe" }, registry, supported, errors);
+  return Object.keys(errors).length > 0 ? { ok: false, errors } : { ok: true, space };
+}
+
+/** Loads a stored search space into the form's custom selection (parameters not mentioned stay disabled). */
+export function formFromSearchSpace(form: BuilderForm, space: SearchSpace, registry: readonly Parameter[]): BuilderForm {
+  const params: Record<string, ParamSelection> = {};
+  for (const p of registry) {
+    if (!(p.id in space.parameters)) continue;
+    const r = space.parameters[p.id];
+    params[p.id] = {
+      enabled: true,
+      min: r?.minimum !== null && r?.minimum !== undefined ? String(r.minimum) : p.minimum !== null ? String(p.minimum) : "",
+      max: r?.maximum !== null && r?.maximum !== undefined ? String(r.maximum) : p.maximum !== null ? String(p.maximum) : "",
+      choices: (r?.choices ?? []).map(String),
+    };
+  }
+  return { ...form, searchSpace: "custom", params, gridPoints: String(space.grid_points ?? form.gridPoints) };
+}
+
+export function buildJobRequest(form: BuilderForm, registry: readonly Parameter[], supported: readonly string[] | null): JobBuildResult {
+  const r = buildRequest(form, registry, supported, true);
+  return r as JobBuildResult;
+}
+
+export function buildStartRequest(form: BuilderForm, registry: readonly Parameter[], supported: readonly string[] | null): BuildResult {
+  return buildRequest(form, registry, supported, false) as BuildResult;
+}
+
+function buildRequest(form: BuilderForm, registry: readonly Parameter[], supported: readonly string[] | null, background: boolean): { ok: true; request: StartRequest | JobRequest } | { ok: false; errors: FormErrors } {
+  const errors: FormErrors = {};
+  const maxTrialsCap = background ? MAX_JOB_TRIALS : MAX_API_TRIALS;
+  const maxSecondsCap = background ? MAX_JOB_SECONDS : MAX_SYNC_SECONDS;
   const toNum = (key: string, raw: string, label: string, opts: { required?: boolean } = {}) => {
     const v = num(raw);
     if (v === "bad") {
@@ -76,9 +142,9 @@ export function buildStartRequest(form: BuilderForm, registry: readonly Paramete
   };
 
   const maxTrials = toNum("max_trials", form.maxTrials, "Max trials");
-  if (maxTrials !== null && (!Number.isInteger(maxTrials) || maxTrials < 1 || maxTrials > MAX_API_TRIALS)) errors.max_trials = `Max trials must be a whole number between 1 and ${MAX_API_TRIALS}.`;
+  if (maxTrials !== null && (!Number.isInteger(maxTrials) || maxTrials < 1 || maxTrials > maxTrialsCap)) errors.max_trials = `Max trials must be a whole number between 1 and ${maxTrialsCap}.`;
   const maxSeconds = toNum("max_seconds", form.maxSeconds, "Max seconds");
-  if (maxSeconds !== null && (maxSeconds <= 0 || maxSeconds > 3600)) errors.max_seconds = "Max seconds must be in (0, 3600].";
+  if (maxSeconds !== null && (maxSeconds <= 0 || maxSeconds > maxSecondsCap)) errors.max_seconds = `Max seconds must be in (0, ${maxSecondsCap}].`;
   const maxCost = toNum("max_cost", form.maxCost, "Max cost");
   if (maxCost !== null && maxCost <= 0) errors.max_cost = "Max cost must be positive.";
   const patience = toNum("patience", form.patience, "Patience");
@@ -116,29 +182,7 @@ export function buildStartRequest(form: BuilderForm, registry: readonly Paramete
 
   let searchSpace: StartRequest["search_space"] = "demo";
   if (form.searchSpace === "custom") {
-    const parameters: SearchSpace["parameters"] = {};
-    for (const p of registry) {
-      const sel = form.params[p.id];
-      if (!sel?.enabled) continue;
-      if (supported && !supported.includes(p.id)) {
-        errors[`params.${p.id}`] = `${p.display_name} is not supported by the connected application.`;
-        continue;
-      }
-      if (p.type === "int" || p.type === "float") {
-        const lo = num(sel.min);
-        const hi = num(sel.max);
-        if (lo === "bad" || hi === "bad") errors[`params.${p.id}`] = "Range bounds must be numbers.";
-        else if (lo !== null && hi !== null && lo > hi) errors[`params.${p.id}`] = "Minimum is greater than maximum.";
-        else if ((lo !== null && p.minimum !== null && lo < p.minimum) || (hi !== null && p.maximum !== null && hi > p.maximum)) errors[`params.${p.id}`] = `Range must stay within [${p.minimum}, ${p.maximum}].`;
-        else parameters[p.id] = lo === null && hi === null ? null : { minimum: lo, maximum: hi };
-      } else {
-        parameters[p.id] = sel.choices.length > 0 ? { choices: sel.choices.map((c) => coerceChoice(p, c)) } : null;
-      }
-    }
-    if (Object.keys(parameters).length === 0 && !Object.keys(errors).some((k) => k.startsWith("params."))) errors.search_space = "Select at least one parameter to tune.";
-    const gp = num(form.gridPoints);
-    if (form.algorithm === "grid" && (gp === null || gp === "bad" || !Number.isInteger(gp) || gp < 2)) errors.grid_points = "Grid points must be a whole number ≥ 2.";
-    searchSpace = { parameters, grid_points: typeof gp === "number" && gp >= 2 ? gp : 3 };
+    searchSpace = spaceFromForm(form, registry, supported, errors);
   }
 
   if (Object.keys(errors).length > 0) return { ok: false, errors };
@@ -156,7 +200,7 @@ export function buildStartRequest(form: BuilderForm, registry: readonly Paramete
     seed: seed ?? 0,
     top_n_for_validation: topN ?? 3,
   };
-  const parsed = StartRequest.safeParse(candidate);
+  const parsed = (background ? JobRequest : StartRequest).safeParse(candidate);
   if (!parsed.success) {
     const e: FormErrors = {};
     for (const issue of parsed.error.issues) e[String(issue.path[0] ?? "form")] ??= issue.message;

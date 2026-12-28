@@ -411,12 +411,13 @@ same-origin `/backend` rewrite (the backend has CORS middleware but it is off un
 `sessionStorage`, and runs under a per-request-nonce CSP. Controls the UI cannot serve are
 rendered as disabled "Not yet supported" buttons that never fire a request.
 
-Current wiring: the screens use only the milestone-1 endpoints (`/health`, capabilities,
-parameters/validate, demo statistics, evaluations, optimization, reports, export). The catalog,
-connector, analytics and job endpoints of sections 9-10 exist in the backend but no screen calls
-them yet; this is the largest remaining integration gap. See [docs/FRONTEND.md](docs/FRONTEND.md)
-for the screen-to-endpoint map, a11y notes and the test setup (117 Vitest tests; Playwright e2e
-against mocked and live backends).
+Current wiring: the screens use the milestone-1 endpoints and the catalog, connector, analytics
+and job endpoints of sections 9-10 (applications, configuration versions, search spaces, datasets,
+background jobs with pause/resume/cancel, importance/sensitivity/recommendations, paired
+comparisons, analytics report). `GET /api/studies` is a client contract that is feature-detected
+until the backend serves it. See [docs/FRONTEND.md](docs/FRONTEND.md)
+for the screen-to-endpoint map, a11y notes and the test setup (201 Vitest tests; Playwright e2e
+against a stateful mocked backend, plus a live suite).
 
 ## 12. Not built / known limitations
 

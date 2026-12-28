@@ -94,7 +94,7 @@ export function useReport(id: string | null) {
 
 export function useValidateConfig() {
   const api = useApi();
-  return useMutation({ mutationFn: (values: ConfigValues) => api.validateConfig(values) });
+  return useMutation({ mutationFn: (v: { values: ConfigValues; applicationId?: string | null }) => api.validateConfig(v.values, { application_id: v.applicationId }) });
 }
 export function useRunBaseline() {
   const api = useApi();

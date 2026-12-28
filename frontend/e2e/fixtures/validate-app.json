@@ -1,0 +1,17 @@
+{
+ "valid": true,
+ "errors": [],
+ "warnings": [],
+ "normalized": {
+  "chunk_size": 1000,
+  "retrieval_strategy": "dense",
+  "top_k": 5,
+  "bm25_weight": 0.5
+ },
+ "inactive_parameters": [],
+ "unsupported_parameters": [],
+ "infrastructure_parameters": [],
+ "requires_reindex": false,
+ "reindex_parameters": [],
+ "changed_parameters": {}
+}

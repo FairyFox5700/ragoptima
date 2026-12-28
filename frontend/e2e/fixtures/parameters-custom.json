@@ -1,0 +1,35 @@
+{
+ "total": 1,
+ "limit": 50,
+ "offset": 0,
+ "sort": "dependency_order",
+ "order": "asc",
+ "items": [
+  {
+   "id": "fx_window",
+   "display_name": "Window size",
+   "category": "retrieval",
+   "type": "int",
+   "default": 3,
+   "minimum": 1.0,
+   "maximum": 9.0,
+   "step": 1.0,
+   "choices": null,
+   "tunable": true,
+   "depends_on": {},
+   "requires_reindex": false,
+   "description": "fixture custom parameter",
+   "source": "custom",
+   "dependents": [],
+   "constraints": [],
+   "grid_size_hint": 9
+  }
+ ],
+ "categories": [
+  "document_processing",
+  "embeddings",
+  "generation",
+  "reranking",
+  "retrieval"
+ ]
+}

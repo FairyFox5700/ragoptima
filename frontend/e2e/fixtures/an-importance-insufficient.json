@@ -1,0 +1,54 @@
+{
+ "analysis_id": "527dceb0-9100-4a06-b804-e0eafd6596e7",
+ "study_id": "a8b7f47a-92e5-42dc-96e1-140f4cf7adbd",
+ "kind": "importance",
+ "cached": false,
+ "created_at": "2026-12-28T01:43:19.979950",
+ "params": {
+  "target": "score",
+  "min_samples": 30,
+  "seed": 0
+ },
+ "result": {
+  "target": "score",
+  "higher_is_better": true,
+  "n_trials": 5,
+  "n_excluded": {
+   "not_complete": 0,
+   "duplicate_config": 0,
+   "missing_target": 0
+  },
+  "min_samples": 30,
+  "insufficient_data": true,
+  "parameters": [],
+  "constant_params": [
+   "embedding_model",
+   "bm25_weight"
+  ],
+  "surrogate_oob_r2": null,
+  "method_agreement": null,
+  "sampling": "random",
+  "methods": [
+   "variance_explained (omega^2, permutation p-value, Holm-adjusted)",
+   "random-forest permutation importance (out-of-bag)"
+  ],
+  "warnings": [
+   "Only 5 usable trial(s); at least 8 are needed before any importance ranking is attempted - none is reported."
+  ],
+  "caveats": [
+   "Importance is an association measured in the sampled trials; it is not causal evidence that changing a parameter will change the outcome by this amount.",
+   "Values describe this study's search space and sampled region; they may not transfer to other datasets, search ranges or applications."
+  ],
+  "meta": {
+   "study_id": "a8b7f47a-92e5-42dc-96e1-140f4cf7adbd",
+   "kind": "importance",
+   "target": "score",
+   "seed": 0,
+   "min_samples": 30,
+   "sampling": "random",
+   "data_scope": "train-partition trials only",
+   "n_trials_total": 5,
+   "fingerprint": "9f20ca8e9c8f3450cebf85e281a086b327ecdf24a836aaf7ae38767917e826d2"
+  }
+ }
+}

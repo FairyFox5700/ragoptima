@@ -1,0 +1,13 @@
+{
+ "total": 1,
+ "items": [
+  {
+   "comparison_id": "580343fa-2efe-4ec8-8df1-99cbd15ca8a5",
+   "study_id": "a8b7f47a-92e5-42dc-96e1-140f4cf7adbd",
+   "baseline_evaluation_id": "611b2051-6ed6-408d-abfd-758c8647be9a",
+   "candidate_evaluation_id": "b4d1d6d7-bd80-4743-bf96-626403666c43",
+   "summary": "Paired comparison on 37 holdout cases (95% bootstrap CIs, Holm-adjusted). Clearly better: cost, input_tokens, total_tokens, latency_ms. Clearly worse: recall@k, precision@k, mrr, ndcg@k, hit_rate@k, context_precision, context_recall, answer_correctness, answer_relevance, citation_accuracy. Regressions: answer_correctness: dropped by 0.268 (32%), beyond the tolerated 0.02; 95% bootstrap CI of the loss [0.0923, 0.426] [confirmed]; recall@k: dropped by 0.27 (28%), beyond the tolerated 0.02; 95% bootstrap CI of the loss [0.152, 0.404] [confirmed]; hallucination_rate: increased by 0.216 (800%), beyond the tolerated 0.02; 95% bootstrap CI of the loss [0.0811, 0.378] [confirmed].",
+   "created_at": "2026-12-28T01:43:21.777643"
+  }
+ ]
+}

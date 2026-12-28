@@ -1,0 +1,137 @@
+{
+ "analysis_id": "85828004-390a-4520-89eb-5810da7d6fbc",
+ "study_id": "a8b7f47a-92e5-42dc-96e1-140f4cf7adbd",
+ "kind": "importance",
+ "cached": false,
+ "created_at": "2026-12-28T01:43:10.528574",
+ "params": {
+  "target": "score",
+  "min_samples": 30,
+  "seed": 0
+ },
+ "result": {
+  "target": "score",
+  "higher_is_better": true,
+  "n_trials": 40,
+  "n_excluded": {
+   "not_complete": 0,
+   "duplicate_config": 0,
+   "missing_target": 0
+  },
+  "min_samples": 30,
+  "insufficient_data": false,
+  "parameters": [
+   {
+    "param": "abstention_threshold",
+    "kind": "numeric",
+    "rank": 1,
+    "n_active": 40,
+    "n_levels": 5,
+    "effect": 0.48242491243637653,
+    "eta2": 0.5411850182732615,
+    "effect_ci": [
+     0.41977897768826133,
+     0.781877805476265
+    ],
+    "p_value": 0.001996007984031936,
+    "p_adjusted": 0.02395209580838323,
+    "normalized": 0.33288296116947197,
+    "permutation_importance": 0.3941704841697092,
+    "permutation_se": 0.04877849759749303,
+    "confidence": "medium",
+    "notes": []
+   },
+   {
+    "param": "temperature",
+    "kind": "numeric",
+    "rank": 2,
+    "n_active": 40,
+    "n_levels": 4,
+    "effect": 0.21820682711465278,
+    "eta2": 0.2823599929506736,
+    "effect_ci": [
+     0.07081756245812526,
+     0.48490642058191424
+    ],
+    "p_value": 0.003992015968063872,
+    "p_adjusted": 0.04391217564870259,
+    "normalized": 0.15056713052085643,
+    "permutation_importance": 0.11752840621467205,
+    "permutation_se": 0.036861796036062315,
+    "confidence": "medium",
+    "notes": []
+   },
+   {
+    "param": "system_prompt_version",
+    "kind": "categorical",
+    "rank": 3,
+    "n_active": 40,
+    "n_levels": 3,
+    "effect": 0.20688556364182661,
+    "eta2": 0.25152855873700236,
+    "effect_ci": [
+     0.023890356167137007,
+     0.6430799669112224
+    ],
+    "p_value": 0.027944111776447105,
+    "p_adjusted": 0.22355289421157684,
+    "normalized": 0.14275522941073046,
+    "permutation_importance": 0.07350322822492665,
+    "permutation_se": 0.0381491028938823,
+    "confidence": "low",
+    "notes": [
+     "not distinguishable from noise after multiple-comparison correction"
+    ]
+   },
+   {
+    "param": "top_k",
+    "kind": "numeric",
+    "rank": 4,
+    "n_active": 40,
+    "n_levels": 5,
+    "effect": 0.1985687235954525,
+    "eta2": 0.2844102326298843,
+    "effect_ci": [
+     0.06401296153517003,
+     0.48498183674589485
+    ],
+    "p_value": 0.003992015968063872,
+    "p_adjusted": 0.04391217564870259,
+    "normalized": 0.13701644131989987,
+    "permutation_importance": 0.02833633835836929,
+    "permutation_se": 0.022809669088539864,
+    "confidence": "medium",
+    "notes": []
+   }
+  ],
+  "constant_params": [
+   "embedding_model"
+  ],
+  "surrogate_oob_r2": 0.48983080088600994,
+  "method_agreement": 0.9040577198379657,
+  "sampling": "adaptive",
+  "methods": [
+   "variance_explained (omega^2, permutation p-value, Holm-adjusted)",
+   "random-forest permutation importance (out-of-bag)"
+  ],
+  "warnings": [
+   "Fewer than 5 trials per varied parameter (40 trials, 12 parameters): effects are easily confounded.",
+   "Trials were drawn by an adaptive optimizer (TPE/NSGA-II), which concentrates samples near promising regions: importance describes that region, not the whole search space."
+  ],
+  "caveats": [
+   "Importance is an association measured in the sampled trials; it is not causal evidence that changing a parameter will change the outcome by this amount.",
+   "Values describe this study's search space and sampled region; they may not transfer to other datasets, search ranges or applications."
+  ],
+  "meta": {
+   "study_id": "a8b7f47a-92e5-42dc-96e1-140f4cf7adbd",
+   "kind": "importance",
+   "target": "score",
+   "seed": 0,
+   "min_samples": 30,
+   "sampling": "adaptive",
+   "data_scope": "train-partition trials only",
+   "n_trials_total": 40,
+   "fingerprint": "2128fdb04b17106b7ca4e269d913d7d423f3f693adbe2db2147b20f0a6c01d1c"
+  }
+ }
+}

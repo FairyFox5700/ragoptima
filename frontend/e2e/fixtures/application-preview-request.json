@@ -1,0 +1,28 @@
+{
+ "sent": false,
+ "method": "POST",
+ "url": "http://127.0.0.1:43899/api/v1/query",
+ "query": {},
+ "headers": {
+  "X-Tenant": "acme",
+  "Authorization": "***",
+  "X-Chunk-Size": "1000",
+  "Content-Type": "application/json"
+ },
+ "body": {
+  "options": {
+   "stream": false,
+   "mode": "vector",
+   "k": 7
+  },
+  "input": {
+   "question": "What is the notice period?"
+  }
+ },
+ "configuration": {
+  "chunk_size": 1000,
+  "retrieval_strategy": "dense",
+  "top_k": 7,
+  "bm25_weight": 0.5
+ }
+}

@@ -1,0 +1,78 @@
+{
+ "dataset_id": "eca36c7d-9f45-4d4b-858c-fb8754fd7c14",
+ "name": "fx-contracts",
+ "simulated": false,
+ "version": 1,
+ "content_hash": "5313e3b9ca246935651bea330e636bb3bad9ab118628b15fe39f7515561b4982",
+ "n_cases": 24,
+ "partitions": {
+  "train": 12,
+  "validation": 6,
+  "holdout": 6
+ },
+ "unassigned": 0,
+ "category_distribution": {
+  "termination": 8,
+  "liability": 8,
+  "payment": 8
+ },
+ "category_by_partition": {
+  "holdout": {
+   "termination": 2,
+   "liability": 2,
+   "payment": 2
+  },
+  "train": {
+   "termination": 4,
+   "liability": 4,
+   "payment": 4
+  },
+  "validation": {
+   "payment": 2,
+   "termination": 2,
+   "liability": 2
+  }
+ },
+ "tag_counts": {
+  "legal": 24,
+  "fx": 24
+ },
+ "label_coverage": {
+  "expected_answer": 1.0,
+  "expected_document_ids": 0.0,
+  "reference_contexts": 0.0,
+  "expected_citations": 0.0,
+  "answerable_flag": 0.0,
+  "unanswerable_share": null
+ },
+ "question_length": {
+  "min_words": 5,
+  "mean_words": 5.0,
+  "max_words": 5
+ },
+ "n_referenced_documents": 0,
+ "quality": {
+  "n_cases": 24,
+  "category_distribution": {
+   "termination": 8,
+   "liability": 8,
+   "payment": 8
+  },
+  "issues": [
+   {
+    "kind": "small_partition",
+    "severity": "warning",
+    "case_ids": [],
+    "message": "validation partition has only 6 case(s); metrics will be very noisy (< 10)"
+   },
+   {
+    "kind": "small_partition",
+    "severity": "warning",
+    "case_ids": [],
+    "message": "holdout partition has only 6 case(s); metrics will be very noisy (< 10)"
+   }
+  ],
+  "n_errors": 0,
+  "n_warnings": 2
+ }
+}

@@ -2,13 +2,14 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/form";
 import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState, ErrorState, InlineLink, LoadingState, PageHeader } from "@/components/state";
 import { useApi } from "@/lib/api/context";
 import { useStudy } from "@/lib/api/hooks";
+import { useStudies } from "@/lib/api/hooks-platform";
 import { isApiError } from "@/lib/api/errors";
 import type { Study } from "@/lib/api/schemas";
 import { shortId } from "@/lib/format";
@@ -20,15 +21,19 @@ export function useStudySelection() {
   const router = useRouter();
   const pathname = usePathname();
   const remembered = studiesStore.use();
+  const server = useStudies({ limit: 50, offset: 0 });
+  // null: this backend has no GET /api/studies (or the call failed) → fall back to remembered ids
+  const listed = useMemo(() => (server.data ? [...server.data.items].sort((a, b) => b.created_at.localeCompare(a.created_at)) : null), [server.data]);
   const param = sp.get("study");
-  const id = param ?? remembered[0]?.id ?? null;
+  const id = param ?? remembered[0]?.id ?? listed?.[0]?.id ?? null;
   const select = (next: string) => router.replace(`${pathname}?study=${encodeURIComponent(next)}`);
-  return { id, remembered, select };
+  return { id, remembered, listed, total: server.data?.total ?? null, select };
 }
 
-export function StudyPicker({ id, remembered, select }: ReturnType<typeof useStudySelection>) {
+export function StudyPicker({ id, remembered, listed, total, select }: ReturnType<typeof useStudySelection>) {
   const api = useApi();
   const qc = useQueryClient();
+  const options = (listed ?? remembered).map((r) => ({ id: r.id, name: r.name }));
   const [manual, setManual] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -55,19 +60,19 @@ export function StudyPicker({ id, remembered, select }: ReturnType<typeof useStu
   return (
     <Card className="mb-5">
       <CardContent className="grid gap-4 md:grid-cols-2">
-        <Field id="study-select" label="Study" hint="Studies started or opened in this browser (the backend has no list endpoint).">
+        <Field id="study-select" label="Study" hint={listed ? `Studies of your tenant on this backend (${total ?? listed.length}).` : "Studies started or opened in this browser (this backend has no studies list)."}>
           {(aria) => (
             <div className="flex gap-2">
-              <Select {...aria} value={id ?? ""} onChange={(e) => select(e.target.value)} disabled={remembered.length === 0 && !id}>
-                {remembered.length === 0 && !id ? <option value="">No studies yet</option> : null}
-                {id && !remembered.some((r) => r.id === id) ? <option value={id}>{shortId(id)} (from link)</option> : null}
-                {remembered.map((r) => (
+              <Select {...aria} value={id ?? ""} onChange={(e) => select(e.target.value)} disabled={options.length === 0 && !id}>
+                {options.length === 0 && !id ? <option value="">No studies yet</option> : null}
+                {id && !options.some((r) => r.id === id) ? <option value={id}>{shortId(id)} (from link)</option> : null}
+                {options.map((r) => (
                   <option key={r.id} value={r.id}>
                     {r.name} · {shortId(r.id)}
                   </option>
                 ))}
               </Select>
-              {id && remembered.some((r) => r.id === id) ? (
+              {!listed && id && remembered.some((r) => r.id === id) ? (
                 <Button variant="outline" aria-label="Forget this study in this browser" onClick={() => forgetStudy(id)}>
                   Forget
                 </Button>

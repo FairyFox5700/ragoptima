@@ -1,0 +1,32 @@
+{
+ "id": "ad992472-5282-4069-a54f-577a149844f6",
+ "tenant_id": "acme",
+ "kind": "optimization",
+ "status": "paused",
+ "display_status": "paused",
+ "control": "none",
+ "study_id": "a8b7f47a-92e5-42dc-96e1-140f4cf7adbd",
+ "attempt": 1,
+ "max_attempts": 3,
+ "progress": {
+  "trials_this_attempt": 1,
+  "last_trial": 0,
+  "last_state": "complete",
+  "best_score_this_attempt": 0.720930423282548
+ },
+ "result": null,
+ "error": null,
+ "idempotency_key": "fx-job-1",
+ "submitted_by": "key:ed8e0e4e-363d-4402-9f0a-df153d6daedf",
+ "created_at": "2026-12-28T01:43:21.868055+00:00",
+ "updated_at": "2026-12-28T01:43:23.923927+00:00",
+ "started_at": "2026-12-28T01:43:21.878340+00:00",
+ "finished_at": null,
+ "heartbeat_at": "2026-12-28T01:43:23.905381+00:00",
+ "links": {
+  "self": "/api/jobs/ad992472-5282-4069-a54f-577a149844f6",
+  "study": "/api/optimization/a8b7f47a-92e5-42dc-96e1-140f4cf7adbd",
+  "trials": "/api/optimization/a8b7f47a-92e5-42dc-96e1-140f4cf7adbd/trials",
+  "report": "/api/reports/a8b7f47a-92e5-42dc-96e1-140f4cf7adbd"
+ }
+}

@@ -1,0 +1,6 @@
+{
+ "error": {
+  "code": "holdout_protected",
+  "message": "listing cases of the holdout partition requires reveal_holdout=true and a reason; the holdout must stay untouched until final validation"
+ }
+}

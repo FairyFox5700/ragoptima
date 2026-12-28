@@ -1,0 +1,97 @@
+{
+ "total": 2,
+ "limit": 50,
+ "offset": 0,
+ "sort": "updated_at",
+ "order": "asc",
+ "items": [
+  {
+   "id": "e7a707a2-84a7-495c-a84d-66752c4dfee1",
+   "name": "narrow-topk",
+   "description": "fx",
+   "application_id": null,
+   "current_version": 1,
+   "version": 1,
+   "definition": {
+    "parameters": {
+     "top_k": {
+      "minimum": 3.0,
+      "maximum": 8.0,
+      "choices": null
+     },
+     "retrieval_strategy": null
+    },
+    "grid_points": 3,
+    "max_grid_size": 500
+   },
+   "content_hash": "6a550d6a76cd16fcacf0084c89087c2511c059bfba31d368a32ca822eb9de30a",
+   "note": "initial",
+   "version_created_at": "2026-12-28T01:42:30.141195",
+   "created_at": "2026-12-28T01:42:30.140741",
+   "updated_at": "2026-12-28T01:42:30.140744"
+  },
+  {
+   "id": "0e0dc91d-62a7-4877-af6e-369e651229b7",
+   "name": "demo-legal-rag",
+   "description": "Search space of the simulated legal-RAG demo.",
+   "application_id": "demo",
+   "current_version": 1,
+   "version": 1,
+   "definition": {
+    "parameters": {
+     "chunk_size": {
+      "minimum": 300.0,
+      "maximum": 1200.0,
+      "choices": null
+     },
+     "chunk_overlap": {
+      "minimum": 0.0,
+      "maximum": 200.0,
+      "choices": null
+     },
+     "chunking_strategy": null,
+     "retrieval_strategy": null,
+     "top_k": {
+      "minimum": 2.0,
+      "maximum": 12.0,
+      "choices": null
+     },
+     "bm25_weight": {
+      "minimum": 0.2,
+      "maximum": 0.8,
+      "choices": null
+     },
+     "reranker_enabled": null,
+     "reranker_candidate_pool": {
+      "minimum": 10.0,
+      "maximum": 30.0,
+      "choices": null
+     },
+     "temperature": {
+      "minimum": 0.0,
+      "maximum": 0.6,
+      "choices": null
+     },
+     "max_output_tokens": {
+      "minimum": 128.0,
+      "maximum": 512.0,
+      "choices": null
+     },
+     "system_prompt_version": null,
+     "abstention_threshold": {
+      "minimum": 0.0,
+      "maximum": 0.8,
+      "choices": null
+     }
+    },
+    "grid_points": 3,
+    "max_grid_size": 500
+   },
+   "content_hash": "6674d88d72ca8e95c660cc2eae83e22e8787bfbe90c6175c13554e7495d9d206",
+   "note": "seeded",
+   "version_created_at": "2026-12-28T01:42:29.304836",
+   "created_at": "2026-12-28T01:42:29.302303",
+   "updated_at": "2026-12-28T01:42:29.302306"
+  }
+ ]
+}

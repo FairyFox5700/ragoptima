@@ -4,7 +4,7 @@ import { installMockBackend, load, NSGA_ID, STUDY_ID } from "./support/mock-back
 
 const SCREENS: { path: string; h1: string; ready: string | RegExp }[] = [
   { path: "/", h1: "Overview", ready: "Baseline quality" },
-  { path: "/applications", h1: "Applications", ready: "Tunable parameters" },
+  { path: "/applications", h1: "Applications", ready: "Registered applications" },
   { path: "/configuration", h1: "Configuration Studio", ready: "Document processing" },
   { path: "/datasets", h1: "Dataset Studio", ready: "Quality checks" },
   { path: "/experiments/new", h1: "Experiment Builder", ready: "4 · Budget" },
@@ -51,14 +51,10 @@ test("Overview: backend down → actionable error; recovers on Retry", async ({ 
   expect(watch.problems.filter((p) => !/Failed to load resource|ERR_|net::/i.test(p))).toEqual([]);
 });
 
-test("every 'not yet supported' control is visibly disabled, explained, focusable and makes no request", async ({ page }) => {
+test("every remaining 'not yet supported' control is visibly disabled, explained, focusable and makes no request", async ({ page }) => {
   const api = await installMockBackend(page);
   const cases = [
-    { path: "/applications", name: /register another application/i },
-    { path: "/datasets", name: /import csv/i },
-    { path: "/experiments/new", name: /schedule \/ run in background/i },
-    { path: "/configuration", name: /save configuration version/i },
-    { path: `/insights?study=${STUDY_ID}`, name: /model-based importance/i },
+    { path: "/experiments/new", name: /recurring schedule/i },
     { path: `/reports?study=${STUDY_ID}`, name: /server-rendered pdf/i },
     { path: `/recommendations?study=${STUDY_ID}`, name: /apply to production/i },
   ];
@@ -109,7 +105,7 @@ test("Experiment Builder → Live: starts a study, discovers it, shows live tria
   // live progress is read from the real polling endpoints (evaluations → study → trials)
   await expect(page.getByRole("progressbar", { name: "Trials used" })).toBeVisible();
   await expect.poll(async () => Number(await page.getByRole("progressbar", { name: "Trials used" }).getAttribute("aria-valuenow"))).toBeGreaterThanOrEqual(2);
-  await expect(page.getByRole("button", { name: /pause \/ resume \/ cancel/i })).toHaveAttribute("aria-disabled", "true");
+  await expect(page.getByText(/runs synchronously and can only be waited out/i)).toBeVisible();
   await expectNoOverflow(page);
   api.releaseStart();
   await expect(page.getByText("Study finished")).toBeVisible();
@@ -243,7 +239,7 @@ test("API key: sent as X-API-Key once saved; 401 explains how to fix", async ({ 
   const api = await installMockBackend(page, { requireKey: "s3cret" });
   await page.goto("/datasets");
   await expect(page.getByRole("alert").filter({ hasText: "API key required" })).toBeVisible();
-  await page.getByRole("button", { name: /API key/ }).click();
+  await page.getByRole("button", { name: "API key", exact: true }).click();
   await page.getByLabel("X-API-Key").fill("s3cret");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("heading", { name: "Quality checks" })).toBeVisible();

@@ -1,0 +1,27 @@
+{
+ "total": 2,
+ "limit": 20,
+ "offset": 0,
+ "items": [
+  {
+   "id": "a8b7f47a-92e5-42dc-96e1-140f4cf7adbd",
+   "name": "fx-run",
+   "algorithm": "tpe",
+   "status": "completed",
+   "stop_reason": "max_trials",
+   "simulated": true,
+   "created_at": "2026-12-27T23:26:55.294927",
+   "n_trials": 6
+  },
+  {
+   "id": "e9e2ab6b-38b4-486a-9d15-51acae0158c1",
+   "name": "fx-nsga",
+   "algorithm": "nsga2",
+   "status": "completed",
+   "stop_reason": "max_trials",
+   "simulated": true,
+   "created_at": "2026-12-27T23:27:21.372680",
+   "n_trials": 8
+  }
+ ]
+}

@@ -1,0 +1,30 @@
+{
+ "id": "eca36c7d-9f45-4d4b-858c-fb8754fd7c14",
+ "name": "fx-contracts",
+ "description": "fixture",
+ "tags": [
+  "fx"
+ ],
+ "current_version": 1,
+ "n_versions": 1,
+ "builtin": false,
+ "content_hash": "5313e3b9ca246935651bea330e636bb3bad9ab118628b15fe39f7515561b4982",
+ "source_dataset_id": null,
+ "source_version": null,
+ "created_at": "2026-12-28T01:42:30.325288+00:00",
+ "updated_at": "2026-12-28T01:42:30.325291+00:00",
+ "summary": {
+  "n_cases": 24,
+  "partitions": {
+   "holdout": 6,
+   "train": 12,
+   "validation": 6
+  },
+  "issues": {
+   "warning": 2
+  }
+ },
+ "warnings": [],
+ "skipped_rows": 0,
+ "row_errors": []
+}

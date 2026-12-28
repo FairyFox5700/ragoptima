@@ -1,0 +1,316 @@
+{
+ "analysis_id": "32240d3a-d3be-4c75-9584-e534db497ee0",
+ "study_id": "a8b7f47a-92e5-42dc-96e1-140f4cf7adbd",
+ "kind": "sensitivity",
+ "cached": false,
+ "created_at": "2026-12-28T01:43:10.568114",
+ "params": {
+  "target": "score",
+  "min_samples": 30,
+  "seed": 0
+ },
+ "result": {
+  "target": "score",
+  "higher_is_better": true,
+  "n_trials": 40,
+  "min_samples": 30,
+  "insufficient_data": false,
+  "parameters": [
+   {
+    "param": "reranker_candidate_pool",
+    "kind": "numeric",
+    "n_active": 7,
+    "profile": [
+     {
+      "label": "10",
+      "low": 10.0,
+      "high": 10.0,
+      "n": 2,
+      "mean": 0.8203331514076128,
+      "se": 0.008482623434579395,
+      "trial_ids": [
+       12,
+       14
+      ]
+     },
+     {
+      "label": "15",
+      "low": 15.0,
+      "high": 15.0,
+      "n": 1,
+      "mean": 0.6955421640350463,
+      "se": null,
+      "trial_ids": [
+       5
+      ]
+     },
+     {
+      "label": "20",
+      "low": 20.0,
+      "high": 20.0,
+      "n": 1,
+      "mean": 0.7926912163121558,
+      "se": null,
+      "trial_ids": [
+       19
+      ]
+     },
+     {
+      "label": "30",
+      "low": 30.0,
+      "high": 30.0,
+      "n": 3,
+      "mean": 0.776417496383553,
+      "se": 0.018765224212946904,
+      "trial_ids": [
+       3,
+       7,
+       11
+      ]
+     }
+    ],
+    "effect_range": 0.12479098737256644,
+    "normalized_effect": 0.375482413484985,
+    "best_level": "10",
+    "trend": "flat",
+    "spearman": -0.5052248022814559,
+    "spearman_p_adjusted": 1.0,
+    "reliable": false,
+    "n_one_factor_pairs": 0,
+    "mean_abs_one_factor_delta": null,
+    "notes": [
+     "conditional parameter: active in 7 of 40 trials",
+     "some levels/bins have fewer than 3 trials; their means are unreliable"
+    ]
+   },
+   {
+    "param": "abstention_threshold",
+    "kind": "numeric",
+    "n_active": 40,
+    "profile": [
+     {
+      "label": "[0.05, 0.5]",
+      "low": 0.05,
+      "high": 0.5,
+      "n": 8,
+      "mean": 0.7617118899399931,
+      "se": 0.015177619226065536,
+      "trial_ids": [
+       1,
+       2,
+       4,
+       5
+      ]
+     },
+     {
+      "label": "[0.55, 0.6]",
+      "low": 0.55,
+      "high": 0.6,
+      "n": 8,
+      "mean": 0.7452604054009757,
+      "se": 0.027521578467351555,
+      "trial_ids": [
+       8,
+       10,
+       11,
+       13
+      ]
+     },
+     {
+      "label": "[0.65, 0.7]",
+      "low": 0.65,
+      "high": 0.7,
+      "n": 12,
+      "mean": 0.8502632398531608,
+      "se": 0.008019715467612034,
+      "trial_ids": [
+       0,
+       12,
+       17,
+       19
+      ]
+     },
+     {
+      "label": "0.75",
+      "low": 0.75,
+      "high": 0.75,
+      "n": 4,
+      "mean": 0.8688031543841894,
+      "se": 0.019030584618443817,
+      "trial_ids": [
+       14,
+       18,
+       30,
+       34
+      ]
+     }
+    ],
+    "effect_range": 0.12354274898321371,
+    "normalized_effect": 0.3717266008825934,
+    "best_level": "0.75",
+    "trend": "non_monotonic",
+    "spearman": 0.46380221736242805,
+    "spearman_p_adjusted": 0.021069507179944862,
+    "reliable": true,
+    "n_one_factor_pairs": 0,
+    "mean_abs_one_factor_delta": null,
+    "notes": []
+   },
+   {
+    "param": "max_output_tokens",
+    "kind": "numeric",
+    "n_active": 40,
+    "profile": [
+     {
+      "label": "[192, 320]",
+      "low": 192.0,
+      "high": 320.0,
+      "n": 15,
+      "mean": 0.806641463114651,
+      "se": 0.011559246613692575,
+      "trial_ids": [
+       2,
+       4,
+       8,
+       11
+      ]
+     },
+     {
+      "label": "384",
+      "low": 384.0,
+      "high": 384.0,
+      "n": 14,
+      "mean": 0.8283395458976803,
+      "se": 0.014922311163165947,
+      "trial_ids": [
+       5,
+       6,
+       7,
+       12
+      ]
+     },
+     {
+      "label": "448",
+      "low": 448.0,
+      "high": 448.0,
+      "n": 6,
+      "mean": 0.800235563678239,
+      "se": 0.014318117035034826,
+      "trial_ids": [
+       1,
+       3,
+       16,
+       22
+      ]
+     },
+     {
+      "label": "512",
+      "low": 512.0,
+      "high": 512.0,
+      "n": 5,
+      "mean": 0.7270547188813841,
+      "se": 0.04655672743285958,
+      "trial_ids": [
+       0,
+       9,
+       10,
+       13
+      ]
+     }
+    ],
+    "effect_range": 0.10128482701629626,
+    "normalized_effect": 0.30475495144490417,
+    "best_level": "384",
+    "trend": "flat",
+    "spearman": -0.1768654104420345,
+    "spearman_p_adjusted": 1.0,
+    "reliable": true,
+    "n_one_factor_pairs": 0,
+    "mean_abs_one_factor_delta": null,
+    "notes": []
+   },
+   {
+    "param": "system_prompt_version",
+    "kind": "categorical",
+    "n_active": 40,
+    "profile": [
+     {
+      "label": "v1",
+      "low": null,
+      "high": null,
+      "n": 3,
+      "mean": 0.7240290611455172,
+      "se": 0.08286908261904367,
+      "trial_ids": [
+       10,
+       19,
+       39
+      ]
+     },
+     {
+      "label": "v2",
+      "low": null,
+      "high": null,
+      "n": 33,
+      "mean": 0.8176214021098008,
+      "se": 0.0082080220461527,
+      "trial_ids": [
+       0,
+       1,
+       3,
+       7
+      ]
+     },
+     {
+      "label": "v3",
+      "low": null,
+      "high": null,
+      "n": 4,
+      "mean": 0.7448672781759164,
+      "se": 0.01942868030030121,
+      "trial_ids": [
+       2,
+       4,
+       5,
+       6
+      ]
+     }
+    ],
+    "effect_range": 0.0935923409642836,
+    "normalized_effect": 0.28160910342075207,
+    "best_level": "v2",
+    "trend": "not_applicable",
+    "spearman": null,
+    "spearman_p_adjusted": null,
+    "reliable": true,
+    "n_one_factor_pairs": 0,
+    "mean_abs_one_factor_delta": null,
+    "notes": []
+   }
+  ],
+  "one_factor": [],
+  "local_to_best": {
+   "best_trial": 34,
+   "best_value": 0.891409557529865,
+   "neighbours": []
+  },
+  "warnings": [
+   "No two trials differ in exactly one parameter: there are no controlled single-parameter comparisons in this data."
+  ],
+  "caveats": [
+   "Profiles are associations within the sampled trials, not causal effects.",
+   "Other parameters vary between trials, so a profile mixes the parameter's own association with whatever else co-varied."
+  ],
+  "meta": {
+   "study_id": "a8b7f47a-92e5-42dc-96e1-140f4cf7adbd",
+   "kind": "sensitivity",
+   "target": "score",
+   "seed": 0,
+   "min_samples": 30,
+   "sampling": "adaptive",
+   "data_scope": "train-partition trials only",
+   "n_trials_total": 40,
+   "fingerprint": "bb90c38591521326b1efae48b3820662ef738d8b811cdaf25c38d06f0b51651c"
+  }
+ }
+}

@@ -1,0 +1,33 @@
+{
+ "dataset_id": "eca36c7d-9f45-4d4b-858c-fb8754fd7c14",
+ "version": 1,
+ "n_cases": 24,
+ "category_distribution": {
+  "termination": 8,
+  "liability": 8,
+  "payment": 8
+ },
+ "issues": [
+  {
+   "kind": "small_partition",
+   "severity": "warning",
+   "case_ids": [],
+   "message": "validation partition has only 6 case(s); metrics will be very noisy (< 10)"
+  },
+  {
+   "kind": "small_partition",
+   "severity": "warning",
+   "case_ids": [],
+   "message": "holdout partition has only 6 case(s); metrics will be very noisy (< 10)"
+  }
+ ],
+ "n_errors": 0,
+ "n_warnings": 2,
+ "leakage": {
+  "clean": true,
+  "near_duplicate_scan_skipped": false,
+  "threshold": 0.9,
+  "findings": []
+ },
+ "holdout_ids_hidden": true
+}

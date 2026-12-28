@@ -36,7 +36,8 @@ describe("contract: schemas accept payloads recorded from the real backend", () 
     const params = ParameterList.parse(fx.parameters);
     const page = { total: params.length, limit: 50, offset: 0, sort: "dependency_order", order: "asc",
       items: params.map((p) => ({ ...p, source: "builtin", dependents: [], constraints: [], grid_size_hint: 3 })) };
-    expect(ParameterList.parse(page)).toEqual(params);
+    // the envelope's catalog metadata (`source`) is kept; everything else is identical to the bare array
+    expect(ParameterList.parse(page)).toEqual(params.map((p) => ({ ...p, source: "builtin" })));
   });
 
   it("rejects a drifted payload", () => {

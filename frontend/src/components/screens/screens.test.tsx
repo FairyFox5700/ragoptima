@@ -58,12 +58,14 @@ describe("Overview", () => {
 });
 
 describe("Applications", () => {
-  it("shows capabilities and an honest 'not supported' register control", async () => {
+  it("shows the backend's default application and the registered applications", async () => {
     renderApp(<ApplicationsScreen />);
     expect(await screen.findByText("Healthy")).toBeVisible();
     expect(screen.getAllByText("chunk_size").length).toBeGreaterThan(0);
-    const reg = screen.getByRole("button", { name: /register another application/i });
-    expect(reg).toHaveAttribute("aria-disabled", "true");
+    const list = await screen.findByRole("list", { name: "Applications" });
+    expect(within(list).getByText("contracts-rag")).toBeVisible();
+    expect(within(list).getByText("synthetic-legal-demo")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Register application" })).toBeEnabled();
   });
   it("surfaces an auth failure", async () => {
     const e = new ApiError({ kind: "http", status: 401, code: "unauthorized", message: "missing or invalid X-API-Key" });
@@ -105,14 +107,14 @@ describe("Configuration Studio", () => {
 });
 
 describe("Dataset Studio", () => {
-  it("renders statistics, partitions and quality issues from the backend", async () => {
+  it("renders statistics, partitions and quality issues of the selected dataset from the backend", async () => {
     renderApp(<DatasetsScreen />);
     expect(await screen.findByText("synthetic-legal-v1")).toBeVisible();
     expect(screen.getByText("missing_ground_truth")).toBeVisible();
-    expect(screen.getByRole("button", { name: /import csv/i })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("form", { name: "Create dataset" })).toBeVisible();
   });
   it("loading then error state", async () => {
-    renderApp(<DatasetsScreen />, mockClient({ datasetStatistics: vi.fn(async () => { throw networkDown(); }) }));
+    renderApp(<DatasetsScreen />, mockClient({ datasets: vi.fn(async () => { throw networkDown(); }) }));
     expect(screen.getByRole("status")).toBeInTheDocument();
     expect(await screen.findByRole("alert")).toHaveTextContent("Backend unreachable");
   });
@@ -146,9 +148,10 @@ describe("Experiment Builder", () => {
     expect(screen.getAllByLabelText("Metric")).toHaveLength(2);
   });
 
-  it("offers the not-yet-supported background scheduling honestly", async () => {
+  it("offers recurring schedules as unsupported (no endpoint) but runs background jobs for real", async () => {
     renderApp(<BuilderScreen />);
-    expect(await screen.findByRole("button", { name: /schedule \/ run in background/i })).toHaveAttribute("aria-disabled", "true");
+    expect(await screen.findByRole("button", { name: /recurring schedule/i })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: /run in background/i })).toBeEnabled();
   });
 });
 
@@ -159,13 +162,13 @@ describe("Live Optimization", () => {
     expect(await screen.findByText("No study is running")).toBeVisible();
   });
 
-  it("shows trial progress for the latest study, with pause/cancel marked unsupported", async () => {
+  it("shows trial progress for the latest study and explains that synchronous studies cannot be paused", async () => {
     rememberStudy({ id: STUDY, name: "fx-run" });
     const running = { ...fx.study, status: "running", n_trials: 3, summary: null, stop_reason: null };
     renderApp(<LiveScreen />, mockClient({ study: vi.fn(async () => structuredClone(running)) }));
     await waitFor(() => expect(screen.getByTestId("run-status")).toHaveTextContent("running"));
     expect(await screen.findByRole("progressbar", { name: "Trials used" })).toHaveAttribute("aria-valuenow", "3");
-    expect(screen.getByRole("button", { name: /pause \/ resume \/ cancel/i })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByText(/runs synchronously and can only be waited out/i)).toBeVisible();
     expect(await screen.findByRole("img", { name: /Scalar score per trial/ })).toBeInTheDocument();
   });
 });
@@ -216,7 +219,8 @@ describe("Parameter Insights", () => {
     expect(await screen.findByText("Descriptive, not causal")).toBeVisible();
     expect(await screen.findByRole("img", { name: /Strongest association/ })).toBeInTheDocument();
     expect(screen.getAllByText("too few trials").length).toBeGreaterThan(0);
-    expect(screen.getByRole("button", { name: /model-based importance/i })).toHaveAttribute("aria-disabled", "true");
+    expect(await screen.findByTestId("backend-importance")).toBeVisible();
+    expect(await screen.findByRole("region", { name: "Parameter importance" })).toBeVisible();
   });
 });
 

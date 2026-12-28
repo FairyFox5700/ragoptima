@@ -1,0 +1,72 @@
+{
+ "analysis_id": "a87b3052-cf27-4894-ac27-e7a7005a1958",
+ "study_id": "a8b7f47a-92e5-42dc-96e1-140f4cf7adbd",
+ "kind": "recommendations",
+ "cached": false,
+ "created_at": "2026-12-28T01:43:19.960533",
+ "params": {
+  "target": "score",
+  "min_samples": 30,
+  "seed": 0
+ },
+ "result": {
+  "target": "score",
+  "n_trials": 5,
+  "n_failed_trials": 0,
+  "insufficient_data": true,
+  "recommendations": [
+   {
+    "id": "6695fe1a33b4",
+    "kind": "collect_more_data",
+    "title": "Too few trials to recommend parameter changes",
+    "statement": "Only 5 usable trials exist (at least 12 are needed before parameter-level patterns are examined, 30 recommended). No parameter-level association is reported.",
+    "suggested_action": "Run more trials (at least 30) before drawing conclusions about individual parameters.",
+    "confidence": "medium",
+    "evidence": {
+     "supporting_trial_ids": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ],
+     "comparison_trial_ids": [],
+     "n_supporting": 5,
+     "n_comparison": 0,
+     "truncated": false,
+     "param": null,
+     "param_b": null,
+     "params": [],
+     "level": null,
+     "metric": null,
+     "statistic": "number of usable trials",
+     "effect": null,
+     "ci": null,
+     "p_value": null
+    },
+    "caveats": [
+     "With so few trials any pattern is as likely to be noise as signal."
+    ],
+    "causal_claim": false
+   }
+  ],
+  "warnings": [
+   "5 usable trials is below the recommended 30: no recommendation is rated above 'low' confidence."
+  ],
+  "disclaimer": "Recommendations summarize associations observed in train-partition trials. They are hypotheses to test in a follow-up study, not causal claims, and none of them has been validated on holdout data.",
+  "data_scope": "train-partition trials only",
+  "uses_holdout": false,
+  "sampling": "random",
+  "meta": {
+   "study_id": "a8b7f47a-92e5-42dc-96e1-140f4cf7adbd",
+   "kind": "recommendations",
+   "target": "score",
+   "seed": 0,
+   "min_samples": 30,
+   "sampling": "random",
+   "data_scope": "train-partition trials only",
+   "n_trials_total": 5,
+   "fingerprint": "34899d56d9563583cd1576ae91df5db68369c83ba8f7d300807702ca3dfc603c"
+  }
+ }
+}

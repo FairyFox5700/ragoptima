@@ -74,5 +74,5 @@ tenant only reaches it through its own dataset record, and "in use" checks only 
 tenant's own studies. A dataset version used as a study target needs cases in the `train`,
 `validation` **and** `holdout` partitions. Related:
 [API.md](API.md), [EVALUATION_GUIDE.md](EVALUATION_GUIDE.md), [CONNECTORS.md](CONNECTORS.md),
-[FRONTEND.md](FRONTEND.md) (the Dataset Studio screen is not wired to these endpoints yet). An
+[FRONTEND.md](FRONTEND.md) (the Dataset Studio screen imports, browses and deletes datasets through these endpoints). An
 imported dataset cannot yet be selected as the target of an optimization study.

@@ -1,0 +1,61 @@
+{
+ "id": "e7a707a2-84a7-495c-a84d-66752c4dfee1",
+ "name": "narrow-topk",
+ "description": "fx",
+ "application_id": null,
+ "current_version": 1,
+ "version": 1,
+ "definition": {
+  "parameters": {
+   "top_k": {
+    "minimum": 3.0,
+    "maximum": 8.0,
+    "choices": null
+   },
+   "retrieval_strategy": null
+  },
+  "grid_points": 3,
+  "max_grid_size": 500
+ },
+ "content_hash": "6a550d6a76cd16fcacf0084c89087c2511c059bfba31d368a32ca822eb9de30a",
+ "note": "initial",
+ "version_created_at": "2026-12-28T01:42:30.141195",
+ "created_at": "2026-12-28T01:42:30.140741",
+ "updated_at": "2026-12-28T01:42:30.140744",
+ "analysis": {
+  "valid": true,
+  "errors": [],
+  "warnings": [],
+  "dimensions": 2,
+  "reindex_parameters": [],
+  "estimated_grid_size": 12,
+  "grid_note": null,
+  "parameters": [
+   {
+    "id": "top_k",
+    "type": "int",
+    "low": 3.0,
+    "high": 8.0,
+    "step": 1.0,
+    "choices": null,
+    "requires_reindex": false,
+    "depends_on": {}
+   },
+   {
+    "id": "retrieval_strategy",
+    "type": "categorical",
+    "low": null,
+    "high": null,
+    "step": null,
+    "choices": [
+     "dense",
+     "sparse",
+     "hybrid",
+     "multi_query"
+    ],
+    "requires_reindex": false,
+    "depends_on": {}
+   }
+  ]
+ }
+}

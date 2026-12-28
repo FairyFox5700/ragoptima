@@ -4,15 +4,16 @@ import { useQueryClient } from "@tanstack/react-query";
 import { KeyRound, Menu, Radar } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input, Label } from "@/components/ui/form";
+import { OPEN_API_KEY_EVENT } from "@/components/state";
 import { Badge } from "@/components/ui/badge";
 import { useHealth } from "@/lib/api/hooks";
 import { API_URL } from "@/lib/config";
 import { activeNav, NAV, NAV_GROUPS } from "@/lib/nav";
-import { apiKeyStore, demoStore } from "@/lib/stores";
+import { apiKeyStore, demoStore, keyId, setCredentials, tenantStore } from "@/lib/stores";
 import { DEMO_REQUEST } from "@/lib/demo";
 import { cn } from "@/lib/utils";
 
@@ -98,20 +99,38 @@ function DemoSwitch() {
 function ApiKeyDialog() {
   const qc = useQueryClient();
   const current = apiKeyStore.use();
+  const tenant = tenantStore.use();
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState("");
+  const [tenantValue, setTenantValue] = useState("");
+  useEffect(() => {
+    const onOpen = () => {
+      setValue(apiKeyStore.get());
+      setTenantValue(tenantStore.get());
+      setOpen(true);
+    };
+    window.addEventListener(OPEN_API_KEY_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_API_KEY_EVENT, onOpen);
+  }, []);
+  /** A different key/tenant sees different data: drop every cached response instead of showing the old ones. */
+  function apply(key: string, tenantLabel: string) {
+    setCredentials(key, tenantLabel);
+    void qc.resetQueries(); // back to initial state (cached data dropped) and active queries refetch with the new credentials
+    setOpen(false);
+  }
   function submit(e: FormEvent) {
     e.preventDefault();
-    apiKeyStore.set(value.trim());
-    void qc.invalidateQueries();
-    setOpen(false);
+    apply(value, tenantValue);
   }
   return (
     <Dialog
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
-        if (o) setValue(current);
+        if (o) {
+          setValue(current);
+          setTenantValue(tenant);
+        }
       }}
     >
       <DialogTrigger asChild>
@@ -122,21 +141,22 @@ function ApiKeyDialog() {
       <DialogContent>
         <DialogTitle className="text-lg font-semibold">Backend API key</DialogTitle>
         <DialogDescription className="text-sm text-muted-foreground">
-          Only needed when the backend runs with <code>--api-key</code>. It is sent as <code>X-API-Key</code>, kept in this tab&apos;s session storage only, and is never baked into the build.
+          Needed when the backend runs with authentication (a platform API key, or the legacy <code>--api-key</code>). It is sent as <code>X-API-Key</code>, kept in this tab&apos;s session storage only (gone when the tab closes), and is never baked into the build. The tenant and your role come from the key itself.
         </DialogDescription>
         <form onSubmit={submit} className="flex flex-col gap-3">
           <Label htmlFor="api-key">X-API-Key</Label>
           <Input id="api-key" type="password" autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} />
+          <Label htmlFor="tenant-label">Tenant label (optional)</Label>
+          <Input id="tenant-label" autoComplete="off" value={tenantValue} onChange={(e) => setTenantValue(e.target.value)} placeholder="e.g. acme" />
+          <p className="text-xs text-muted-foreground">
+            Sent as <code>X-Tenant-ID</code> for gateways and logs, shown in the top bar, and used to keep this browser&apos;s remembered studies apart per tenant. The backend never trusts it: foreign tenants&apos; resources answer “not found”.
+          </p>
           <div className="flex gap-2">
             <Button type="submit">Save</Button>
             <Button
               type="button"
               variant="outline"
-              onClick={() => {
-                apiKeyStore.set("");
-                void qc.invalidateQueries();
-                setOpen(false);
-              }}
+              onClick={() => apply("", "")}
             >
               Clear
             </Button>
@@ -144,6 +164,18 @@ function ApiKeyDialog() {
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function SessionChip() {
+  const key = apiKeyStore.use();
+  const tenant = tenantStore.use();
+  if (!key && !tenant) return null;
+  return (
+    <Badge variant="outline" className="min-h-8 px-2.5 text-xs" data-testid="session-chip" title="Credentials live in this tab's session storage only">
+      {tenant ? `tenant ${tenant}` : "tenant from key"}
+      {key ? ` · key ${keyId(key) === "key" ? "set" : keyId(key)}` : " · no key"}
+    </Badge>
   );
 }
 
@@ -211,6 +243,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="flex flex-wrap items-center gap-2 border-t px-3 py-2 sm:px-6">
             <DemoSwitch />
             <ApiKeyDialog />
+            <SessionChip />
           </div>
         </header>
         <SimulationBanner />

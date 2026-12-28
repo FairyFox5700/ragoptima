@@ -1,0 +1,57 @@
+{
+ "application_id": "005ba6fa-6d9a-4a93-babf-6d2bd26bdfe9",
+ "live": false,
+ "capabilities": {
+  "simulated": false,
+  "supported_parameters": [
+   "chunk_size",
+   "retrieval_strategy",
+   "top_k",
+   "bm25_weight"
+  ],
+  "unsupported_parameters": [
+   "abstention_threshold",
+   "child_chunk_size",
+   "chunk_overlap",
+   "chunking_strategy",
+   "citation_mode",
+   "context_format",
+   "context_window_budget",
+   "contextual_retrieval"
+  ],
+  "requires_reindex": [
+   "chunk_size"
+  ],
+  "per_request": [
+   "retrieval_strategy",
+   "top_k",
+   "bm25_weight"
+  ],
+  "requires_infrastructure_change": [
+   "embedding_model"
+  ],
+  "retrieval_methods": [
+   "dense",
+   "sparse",
+   "hybrid",
+   "multi_query"
+  ],
+  "embedding_providers": [],
+  "generation_providers": [],
+  "unsupported_reasons": {
+   "abstention_threshold": "no parameter mapping is declared in the connector definition",
+   "child_chunk_size": "no parameter mapping is declared in the connector definition",
+   "chunk_overlap": "no parameter mapping is declared in the connector definition",
+   "chunking_strategy": "no parameter mapping is declared in the connector definition"
+  },
+  "notes": [
+   "re-index parameters are sent with each request, but the application itself must re-index; RAGOptima does not trigger indexing"
+  ]
+ },
+ "registry_parameters": [
+  "chunk_size",
+  "retrieval_strategy",
+  "top_k",
+  "bm25_weight"
+ ]
+}

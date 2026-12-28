@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Field, Input, Select } from "@/components/ui/form";
 import { ConfigDiffTable, VerdictBadge, verdictInfo } from "@/components/analysis/shared";
 import { StudyScope } from "@/components/study/study-scope";
+import { BackendRecommendations } from "@/components/analysis/backend-analytics";
 import { Callout, EmptyState, ErrorState, LoadingState, NotSupported } from "@/components/state";
 import { useExportConfig, useReport } from "@/lib/api/hooks";
 import { ExportRequest, type Report, type Study } from "@/lib/api/schemas";
@@ -95,7 +96,7 @@ function Body({ study }: { study: Study }) {
           title="No recommendation: no validated winner"
           description={study.status === "completed" ? "No candidate satisfied the constraints on the validation set, so the backend selected no configuration and ran no holdout evaluation." : `The study is ${study.status}. A recommendation is produced after validation and the single holdout evaluation.`}
         />
-        <NotSupported id="rec-engine" label="Ranked next-experiment suggestions" reason="The backend serves grounded recommendations at GET /api/optimization/{id}/recommendations (see docs/ANALYTICS.md), but this screen is not wired to them yet; only the evidence-based verdict of a finished study is shown." />
+        <BackendRecommendations studyId={study.id} />
       </div>
     );
   }
@@ -179,7 +180,7 @@ function Body({ study }: { study: Study }) {
       </Card>
 
       <ExportPanel study={study} report={r} />
-      <NotSupported id="rec-engine" label="Ranked next-experiment suggestions" reason="The backend serves grounded recommendations at GET /api/optimization/{id}/recommendations (see docs/ANALYTICS.md), but this screen is not wired to them yet; only the evidence-based verdict of a finished study is shown." />
+      <BackendRecommendations studyId={study.id} />
     </div>
   );
 }

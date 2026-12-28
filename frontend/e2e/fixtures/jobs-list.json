@@ -1,0 +1,138 @@
+{
+ "total": 3,
+ "limit": 50,
+ "offset": 0,
+ "items": [
+  {
+   "id": "bbb9361d-bb50-47b8-a46c-89c28a4ddb5b",
+   "tenant_id": "acme",
+   "kind": "optimization",
+   "status": "succeeded",
+   "display_status": "succeeded",
+   "control": "none",
+   "study_id": "a8b7f47a-92e5-42dc-96e1-140f4cf7adbd",
+   "attempt": 1,
+   "max_attempts": 3,
+   "progress": {
+    "trials_this_attempt": 3,
+    "last_trial": 2,
+    "last_state": "complete",
+    "best_score_this_attempt": 0.763631002807467
+   },
+   "result": {
+    "study_id": "a8b7f47a-92e5-42dc-96e1-140f4cf7adbd",
+    "status": "completed",
+    "stop_reason": "max_trials",
+    "n_trials": 3,
+    "baseline_score": 0.6253146619958442,
+    "best_score": 0.763631002807467,
+    "improvement": 0.1383163408116228,
+    "baseline_config": {
+     "chunk_size": 1000,
+     "chunk_overlap": 100,
+     "chunking_strategy": "fixed",
+     "embedding_model": "sim-embed-small",
+     "retrieval_strategy": "dense",
+     "top_k": 5,
+     "bm25_weight": 0.5,
+     "reranker_enabled": false,
+     "reranker_candidate_pool": 20,
+     "temperature": 0.2,
+     "max_output_tokens": 256,
+     "system_prompt_version": "v1",
+     "abstention_threshold": 0.0
+    },
+    "winner_config": {
+     "chunk_size": 800,
+     "chunk_overlap": 125,
+     "chunking_strategy": "fixed",
+     "embedding_model": "sim-embed-small",
+     "retrieval_strategy": "sparse",
+     "top_k": 12,
+     "bm25_weight": 0.5,
+     "reranker_enabled": true,
+     "reranker_candidate_pool": 20,
+     "temperature": 0.5,
+     "max_output_tokens": 320,
+     "system_prompt_version": "v3",
+     "abstention_threshold": 0.2
+    },
+    "winner_config_id": "4d7035ea-cfe8-455c-90a3-4d17c76fa11c",
+    "selected_on": "validation",
+    "total_search_cost": 1.389194466,
+    "holdout_improvement": 0.1074815073366886,
+    "simulated": true
+   },
+   "error": null,
+   "idempotency_key": "fx-job-3",
+   "submitted_by": "key:ed8e0e4e-363d-4402-9f0a-df153d6daedf",
+   "created_at": "2026-12-28T01:43:56.342778+00:00",
+   "updated_at": "2026-12-28T01:44:01.992016+00:00",
+   "started_at": "2026-12-28T01:43:56.353632+00:00",
+   "finished_at": "2026-12-28T01:44:01.992016+00:00",
+   "heartbeat_at": "2026-12-28T01:44:00.884723+00:00",
+   "links": {
+    "self": "/api/jobs/bbb9361d-bb50-47b8-a46c-89c28a4ddb5b",
+    "study": "/api/optimization/a8b7f47a-92e5-42dc-96e1-140f4cf7adbd",
+    "trials": "/api/optimization/a8b7f47a-92e5-42dc-96e1-140f4cf7adbd/trials",
+    "report": "/api/reports/a8b7f47a-92e5-42dc-96e1-140f4cf7adbd"
+   }
+  },
+  {
+   "id": "ad992472-5282-4069-a54f-577a149844f6",
+   "tenant_id": "acme",
+   "kind": "optimization",
+   "status": "paused",
+   "display_status": "paused",
+   "control": "none",
+   "study_id": "a8b7f47a-92e5-42dc-96e1-140f4cf7adbd",
+   "attempt": 1,
+   "max_attempts": 3,
+   "progress": {
+    "trials_this_attempt": 1,
+    "last_trial": 0,
+    "last_state": "complete",
+    "best_score_this_attempt": 0.720930423282548
+   },
+   "result": null,
+   "error": null,
+   "idempotency_key": "fx-job-1",
+   "submitted_by": "key:ed8e0e4e-363d-4402-9f0a-df153d6daedf",
+   "created_at": "2026-12-28T01:43:21.868055+00:00",
+   "updated_at": "2026-12-28T01:43:23.923927+00:00",
+   "started_at": "2026-12-28T01:43:21.878340+00:00",
+   "finished_at": null,
+   "heartbeat_at": "2026-12-28T01:43:23.905381+00:00",
+   "links": {
+    "self": "/api/jobs/ad992472-5282-4069-a54f-577a149844f6",
+    "study": "/api/optimization/a8b7f47a-92e5-42dc-96e1-140f4cf7adbd",
+    "trials": "/api/optimization/a8b7f47a-92e5-42dc-96e1-140f4cf7adbd/trials",
+    "report": "/api/reports/a8b7f47a-92e5-42dc-96e1-140f4cf7adbd"
+   }
+  },
+  {
+   "id": "24319592-009f-43ce-a0b7-1f0be6fa17c0",
+   "tenant_id": "acme",
+   "kind": "optimization",
+   "status": "cancelled",
+   "display_status": "cancelled",
+   "control": "none",
+   "study_id": null,
+   "attempt": 0,
+   "max_attempts": 3,
+   "progress": {},
+   "result": null,
+   "error": null,
+   "idempotency_key": "fx-job-2",
+   "submitted_by": "key:ed8e0e4e-363d-4402-9f0a-df153d6daedf",
+   "created_at": "2026-12-28T01:43:24.289953+00:00",
+   "updated_at": "2026-12-28T01:43:24.945345+00:00",
+   "started_at": null,
+   "finished_at": "2026-12-28T01:43:24.945345+00:00",
+   "heartbeat_at": null,
+   "links": {
+    "self": "/api/jobs/24319592-009f-43ce-a0b7-1f0be6fa17c0"
+   }
+  }
+ ]
+}

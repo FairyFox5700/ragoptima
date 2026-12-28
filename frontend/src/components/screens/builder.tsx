@@ -1,17 +1,20 @@
 "use client";
 
-import { Plus, Rocket, Trash2 } from "lucide-react";
+import { Plus, Rocket, Server, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, Input, Select } from "@/components/ui/form";
-import { Callout, ErrorState, LoadingState, NotSupported, PageHeader } from "@/components/state";
+import { Callout, ErrorState, LoadingState, NotSupported, PageHeader, describeError } from "@/components/state";
+import { isMissingEndpoint } from "@/lib/api/errors";
 import { useCapabilities, useParameters, useEvaluations } from "@/lib/api/hooks";
+import { useDeleteSearchSpace, useSaveSearchSpace, useSearchSpaces, useValidateSearchSpace } from "@/lib/api/hooks-catalog";
+import { useSubmitJob } from "@/lib/api/hooks-platform";
 import { useRun } from "@/lib/api/run-context";
-import { ALGORITHMS, MAX_API_TRIALS, MODES, type Algorithm, type Parameter } from "@/lib/api/schemas";
-import { buildStartRequest, initialForm, type BuilderForm, type FormErrors, type ParamSelection } from "@/lib/builder";
+import { ALGORITHMS, MAX_API_TRIALS, MAX_JOB_TRIALS, MODES, type Algorithm, type JobRequest, type Parameter } from "@/lib/api/schemas";
+import { buildJobRequest, buildSearchSpace, buildStartRequest, formFromSearchSpace, initialForm, type BuilderForm, type FormErrors, type ParamSelection } from "@/lib/builder";
 import { DEMO_REQUEST } from "@/lib/demo";
 import { metricMeta, titleCase } from "@/lib/format";
 import { demoStore } from "@/lib/stores";
@@ -187,6 +190,132 @@ function SearchSpaceEditor({ form, setForm, errors, params, supported }: { form:
   );
 }
 
+function SavedSearchSpaces({ form, setForm, params, supported }: { form: BuilderForm; setForm: (f: BuilderForm) => void; params: Parameter[]; supported: Set<string> | null }) {
+  const list = useSearchSpaces();
+  const validate = useValidateSearchSpace();
+  const save = useSaveSearchSpace();
+  const del = useDeleteSearchSpace();
+  const [pick, setPick] = useState("");
+  const [name, setName] = useState("");
+  const [formErrors, setFormErrors] = useState<FormErrors>({});
+  const items = useMemo(() => list.data?.items ?? [], [list.data]);
+  const picked = items.find((s) => s.id === pick) ?? null;
+
+  if (list.isPending) return <LoadingState label="Loading saved search spaces" rows={1} />;
+  if (list.isError) {
+    return (
+      <NotSupported
+        id="b-spaces"
+        label="Saved search spaces"
+        reason={isMissingEndpoint(list.error) ? "This backend has no /api/search-spaces endpoint (it predates the catalog API), so search spaces cannot be saved or loaded." : `Saved search spaces could not be loaded: ${describeError(list.error).message}`}
+      />
+    );
+  }
+
+  function current() {
+    if (form.searchSpace !== "custom") {
+      setFormErrors({ search_space: "Set “Search space” to Custom selection and choose parameters first." });
+      return null;
+    }
+    const built = buildSearchSpace(form, params, supported ? [...supported] : null);
+    if (!built.ok) {
+      setFormErrors(built.errors);
+      return null;
+    }
+    setFormErrors({});
+    return built.space;
+  }
+
+  return (
+    <section aria-labelledby="spaces-h" className="flex flex-col gap-3 rounded-lg border p-3">
+      <h3 id="spaces-h" className="text-sm font-semibold">
+        Saved search spaces
+      </h3>
+      <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto] sm:items-end">
+        <Field id="ss-pick" label="Load a saved search space" hint={picked ? `${picked.description || "No description"} · v${picked.current_version}` : `${items.length} saved`}>
+          {(a) => (
+            <Select {...a} value={pick} onChange={(e) => setPick(e.target.value)}>
+              <option value="">Choose…</option>
+              {items.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name} · v{s.current_version}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        <Button variant="outline" disabled={!picked} onClick={() => picked && setForm(formFromSearchSpace(form, picked.definition, params))}>
+          Load into builder
+        </Button>
+        <Button
+          variant="outline"
+          disabled={!picked || del.isPending}
+          aria-label="Delete the selected search space"
+          onClick={() => picked && del.mutate(picked.id, { onSuccess: () => setPick("") })}
+        >
+          <Trash2 aria-hidden /> Delete
+        </Button>
+      </div>
+      {del.isError ? <ErrorState error={del.error} /> : null}
+      <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto] sm:items-end">
+        <Field id="ss-name" label="Save the current selection as" error={formErrors.search_space ?? Object.values(formErrors).find((e) => e) ?? null}>
+          {(a) => (
+            <Input
+              {...a}
+              value={name}
+              maxLength={200}
+              onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") e.preventDefault(); // inside the study form: Enter must not start a study
+              }}
+              placeholder="narrow-topk"
+              autoComplete="off"
+            />
+          )}
+        </Field>
+        <Button
+          variant="secondary"
+          disabled={validate.isPending}
+          onClick={() => {
+            const space = current();
+            if (space) validate.mutate({ definition: space });
+          }}
+        >
+          Validate
+        </Button>
+        <Button
+          disabled={save.isPending}
+          onClick={() => {
+            const space = current();
+            if (!space) return;
+            if (name.trim() === "") return setFormErrors({ name: "Name the search space to save it." });
+            save.mutate({ name: name.trim(), description: "", application_id: null, definition: space, note: "" }, { onSuccess: (s) => setPick(s.id) });
+          }}
+        >
+          Save search space
+        </Button>
+      </div>
+      <div aria-live="polite" className="flex flex-col gap-2">
+        {validate.isError ? <ErrorState error={validate.error} /> : null}
+        {validate.data ? (
+          <Callout tone={validate.data.valid ? "success" : "danger"} title={validate.data.valid ? "Search space is valid" : "Search space has problems"}>
+            {validate.data.dimensions} dimensions
+            {validate.data.estimated_grid_size !== null ? ` · grid of ${validate.data.estimated_grid_size} points` : ""}
+            {validate.data.reindex_parameters.length > 0 ? ` · re-index: ${validate.data.reindex_parameters.join(", ")}` : ""}.
+            {[...validate.data.errors, ...validate.data.warnings, ...(validate.data.grid_note ? [validate.data.grid_note] : [])].map((m) => (
+              <span key={m} className="block">
+                {m}
+              </span>
+            ))}
+          </Callout>
+        ) : null}
+        {save.isError ? <ErrorState error={save.error} title="The search space was not saved" /> : null}
+        {save.data ? <Callout tone="success" title={`Saved “${save.data.name}” v${save.data.current_version}`}>It can now be loaded above.</Callout> : null}
+      </div>
+    </section>
+  );
+}
+
 export function BuilderScreen() {
   const router = useRouter();
   const run = useRun();
@@ -196,6 +325,8 @@ export function BuilderScreen() {
   const baselineEvals = useEvaluations({ kind: "baseline", limit: 1 });
   const [form, setForm] = useState<BuilderForm>(initialForm);
   const [errors, setErrors] = useState<FormErrors>({});
+  const submitJob = useSubmitJob();
+  const attempt = useRef<{ sig: string; key: string } | null>(null);
 
   // Metric ids offered for objectives: the keys the backend reports in a real evaluation, with a short fallback
   // list (the ids of the backend's own presets) until one exists.
@@ -241,6 +372,34 @@ export function BuilderScreen() {
     setErrors({});
     run.start(res.request);
     router.push("/live");
+  }
+
+  /** Background job (POST /api/jobs/optimization). Retrying the same request reuses its Idempotency-Key. */
+  function submitBackground() {
+    let request: JobRequest;
+    if (demo) {
+      request = DEMO_REQUEST as JobRequest;
+      setErrors({});
+    } else {
+      const res = buildJobRequest(form, params.data ?? [], caps.data?.supported_parameters ?? null);
+      if (!res.ok) {
+        setErrors(res.errors);
+        return;
+      }
+      setErrors({});
+      request = res.request;
+    }
+    const sig = JSON.stringify(request);
+    if (attempt.current?.sig !== sig) attempt.current = { sig, key: globalThis.crypto?.randomUUID?.() ?? `ui-${Date.now()}-${Math.random().toString(36).slice(2)}` };
+    submitJob.mutate(
+      { body: request, idempotencyKey: attempt.current.key },
+      {
+        onSuccess: (job) => {
+          attempt.current = null;
+          router.push(`/live?job=${encodeURIComponent(job.id)}`);
+        },
+      },
+    );
   }
 
   if (params.isPending) return (<><PageHeader title="Experiment Builder" /><LoadingState label="Loading parameter registry" rows={4} /></>);
@@ -317,6 +476,7 @@ export function BuilderScreen() {
                 </Select>
               )}
             </Field>
+            {!demo ? <SavedSearchSpaces form={form} setForm={set} params={params.data} supported={supported} /> : null}
             {!demo && form.searchSpace === "custom" ? (
               <>
                 {form.algorithm === "grid" ? (
@@ -336,10 +496,10 @@ export function BuilderScreen() {
             <CardDescription>At least one hard limit is required: loops are never unbounded.</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <Field id="b-trials" label="Max trials" hint={`1–${MAX_API_TRIALS} (API cap)`} error={errors.max_trials}>
+            <Field id="b-trials" label="Max trials" hint={`1–${MAX_API_TRIALS} when run now; up to ${MAX_JOB_TRIALS} in the background`} error={errors.max_trials}>
               {(a) => <Input {...a} inputMode="numeric" value={demo ? String(DEMO_REQUEST.max_trials) : form.maxTrials} disabled={ro} onChange={(e) => set({ ...form, maxTrials: e.target.value })} />}
             </Field>
-            <Field id="b-seconds" label="Max seconds" hint="Optional, ≤ 3600" error={errors.max_seconds}>
+            <Field id="b-seconds" label="Max seconds" hint="Optional, ≤ 3600 (≤ 604800 in the background)" error={errors.max_seconds}>
               {(a) => <Input {...a} inputMode="decimal" placeholder="No limit" value={demo ? "" : form.maxSeconds} disabled={ro} onChange={(e) => set({ ...form, maxSeconds: e.target.value })} />}
             </Field>
             <Field id="b-cost" label="Max cost (USD)" hint="Optional; includes baseline spend" error={errors.max_cost}>
@@ -360,15 +520,22 @@ export function BuilderScreen() {
           </div>
         ) : null}
 
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+        <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-start">
           <div className="flex flex-col gap-2">
             <Button type="submit" disabled={running}>
               <Rocket aria-hidden /> {running ? "A study is already running…" : "Start optimization"}
             </Button>
-            <p className="max-w-md text-xs text-muted-foreground">The backend runs a study synchronously and one at a time. Progress is shown on the Live Optimization screen.</p>
+            <p className="max-w-md text-xs text-muted-foreground">Runs now through POST /api/optimization/start: synchronous, one at a time, up to {MAX_API_TRIALS} trials. Progress is shown on the Live Optimization screen.</p>
           </div>
-          <NotSupported id="b-schedule" label="Schedule / run in background" reason="This builder calls POST /api/optimization/start, which blocks until the study finishes. Background jobs (POST /api/jobs/optimization, Celery/Redis or thread backend) exist in the backend but this screen is not wired to them yet." />
+          <div className="flex flex-col gap-2">
+            <Button type="button" variant="secondary" onClick={submitBackground} disabled={submitJob.isPending}>
+              <Server aria-hidden /> {submitJob.isPending ? "Submitting…" : "Run in background"}
+            </Button>
+            <p className="max-w-md text-xs text-muted-foreground">Queues a job (POST /api/jobs/optimization, up to {MAX_JOB_TRIALS} trials) that you can pause, resume or cancel on the Live screen. Retrying the same request is idempotent.</p>
+          </div>
+          <NotSupported id="b-schedule" label="Recurring schedule" reason="The backend has no scheduler endpoint: jobs run once, when submitted. Use an external scheduler (cron, CI) to call POST /api/jobs/optimization with an Idempotency-Key per run." />
         </div>
+        {submitJob.isError ? <ErrorState error={submitJob.error} title="The background job was not submitted" /> : null}
       </form>
     </>
   );

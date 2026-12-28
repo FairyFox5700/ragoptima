@@ -1,9 +1,9 @@
 "use client";
 
-import { AlertTriangle, Ban, Inbox, Info, RefreshCw } from "lucide-react";
+import { AlertTriangle, Ban, Inbox, Info, KeyRound, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { isApiError } from "@/lib/api/errors";
+import { isApiError, isMissingEndpoint } from "@/lib/api/errors";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -32,9 +32,18 @@ export function LoadingState({ label = "Loading", rows = 3, className }: { label
   );
 }
 
-export function describeError(error: unknown): { title: string; message: string; details?: string; hint?: string; code?: string } {
+export const OPEN_API_KEY_EVENT = "ragoptima:open-api-key";
+const ROLE_FOR_PERMISSION: Record<string, string> = { read: "viewer", run: "operator", approve: "approver", manage: "admin" };
+/** `role 'viewer' lacks permission 'run'` → the role that does have it. */
+export function requiredRole(message: string): { permission: string; role: string } | null {
+  const m = /lacks permission '([a-z_]+)'/.exec(message);
+  const permission = m?.[1];
+  return permission && ROLE_FOR_PERMISSION[permission] ? { permission, role: ROLE_FOR_PERMISSION[permission]! } : null;
+}
+
+export function describeError(error: unknown): { title: string; message: string; details?: string; hint?: string; code?: string; problems?: readonly string[]; auth?: 401 | 403; requestId?: string } {
   if (isApiError(error)) {
-    const base = { message: error.message, details: error.details, code: error.code };
+    const base = { message: error.message, details: error.details, code: error.code, problems: error.problems, requestId: error.requestId ?? undefined };
     switch (error.kind) {
       case "network":
         return { ...base, title: "Backend unreachable", hint: "Start it with `ragoptima serve --port 8000`, and make sure NEXT_PUBLIC_API_URL points to it (CORS must allow this origin, or use the /backend proxy)." };
@@ -43,7 +52,28 @@ export function describeError(error: unknown): { title: string; message: string;
       case "contract":
         return { ...base, title: "Unexpected backend response", hint: "The API version may differ from the one this UI was built for." };
       default:
-        if (error.isUnauthorized) return { ...base, title: "API key required", hint: "The backend was started with --api-key. Enter it under “API key” in the top bar." };
+        if (error.isUnauthorized) {
+          return {
+            ...base,
+            auth: 401,
+            title: "API key required",
+            hint: "The backend requires authentication and did not accept the credentials sent (none, expired, revoked or wrong). Enter a valid key under “API key” in the top bar; it is kept in this tab's session storage only.",
+          };
+        }
+        if (error.isForbidden && error.code === "forbidden") {
+          const need = requiredRole(error.message);
+          return {
+            ...base,
+            auth: 403,
+            title: "Permission denied",
+            hint: need
+              ? `Your key is valid but its role cannot do this: it needs the “${need.role}” role (permission “${need.permission}”). Use a key with that role. Foreign tenants' resources are reported as “not found”, not as permission errors.`
+              : "Your key is valid but its role cannot do this. Use a key with a higher role (viewer < operator < approver < admin).",
+          };
+        }
+        if (error.isRateLimited) {
+          return { ...base, title: "Rate limited", hint: error.retryAfterS ? `Too many requests. Try again in ${error.retryAfterS} s.` : "Too many requests. Wait a moment and try again." };
+        }
         if (error.isNotFound) return { ...base, title: "Not found" };
         return { ...base, title: `Request failed${error.status ? ` (HTTP ${error.status})` : ""}` };
     }
@@ -58,17 +88,33 @@ export function ErrorState({ error, onRetry, title, className }: { error: unknow
       <div className="flex items-start gap-2">
         <AlertTriangle className="mt-0.5 size-5 shrink-0 text-destructive" aria-hidden />
         <div className="min-w-0">
-          <p className="font-semibold text-destructive">{title ?? d.title}</p>
+          <p className="font-semibold text-destructive">{d.auth || d.title === "Rate limited" ? d.title : (title ?? d.title)}</p>
           <p className="text-sm">{d.message}</p>
           {d.details ? <p className="mt-1 font-mono text-xs text-muted-foreground">{d.details}</p> : null}
+          {d.problems && d.problems.length > 0 ? (
+            <ul className="mt-1 list-disc pl-5 text-sm">
+              {d.problems.slice(0, 20).map((p, i) => (
+                <li key={i}>{p}</li>
+              ))}
+              {d.problems.length > 20 ? <li>… and {d.problems.length - 20} more</li> : null}
+            </ul>
+          ) : null}
           {d.hint ? <p className="mt-1 text-sm text-muted-foreground">{d.hint}</p> : null}
+          {d.requestId && d.auth ? <p className="mt-1 font-mono text-xs text-muted-foreground">request id {d.requestId}</p> : null}
         </div>
       </div>
-      {onRetry ? (
-        <div>
-          <Button variant="outline" size="sm" onClick={onRetry}>
-            <RefreshCw aria-hidden /> Retry
-          </Button>
+      {onRetry || d.auth === 401 ? (
+        <div className="flex flex-wrap gap-2">
+          {d.auth === 401 ? (
+            <Button variant="secondary" size="sm" onClick={() => window.dispatchEvent(new CustomEvent(OPEN_API_KEY_EVENT))}>
+              <KeyRound aria-hidden /> Enter API key
+            </Button>
+          ) : null}
+          {onRetry ? (
+            <Button variant="outline" size="sm" onClick={onRetry}>
+              <RefreshCw aria-hidden /> Retry
+            </Button>
+          ) : null}
         </div>
       ) : null}
     </div>
@@ -151,13 +197,17 @@ export function QueryBoundary<T>({
   children,
   loadingLabel,
   rows,
+  missing,
 }: {
   query: { data: T | undefined; isPending: boolean; isError: boolean; error: unknown; refetch: () => unknown };
   children: (data: T) => ReactNode;
   loadingLabel?: string;
   rows?: number;
+  /** Rendered (as a "Not yet supported" control) when the backend does not have the endpoint at all. */
+  missing?: { id: string; label: string; reason: string };
 }) {
   if (query.isPending) return <LoadingState label={loadingLabel} rows={rows} />;
+  if (query.isError && missing && isMissingEndpoint(query.error)) return <NotSupported {...missing} />;
   if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
   return <>{children(query.data as T)}</>;
 }
