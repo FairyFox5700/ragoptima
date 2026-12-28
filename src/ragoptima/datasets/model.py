@@ -183,6 +183,13 @@ class QualityIssue(BaseModel):
         "invalid_document_reference",
         "empty_input",
         "category_imbalance",
+        "near_duplicate_question",
+        "cross_partition_leakage",
+        "group_leakage",
+        "missing_partition",
+        "small_partition",
+        "partition_category_skew",
+        "short_question",
     ]
     severity: Literal["error", "warning"]
     case_ids: list[str] = Field(default_factory=list)

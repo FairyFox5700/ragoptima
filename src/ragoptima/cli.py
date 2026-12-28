@@ -149,7 +149,11 @@ def cmd_serve(args: argparse.Namespace) -> int:
     Path(args.data_dir).mkdir(parents=True, exist_ok=True)
     app = create_app(Settings(
         database_url=args.database_url or f"sqlite:///{(Path(args.data_dir) / 'ragoptima.db').as_posix()}",
-        data_dir=args.data_dir, world_seed=args.world_seed, api_key=args.api_key))
+        data_dir=args.data_dir, world_seed=args.world_seed, api_key=args.api_key,
+        egress_allow_private_networks=args.egress_allow_private,
+        egress_allow_insecure_http=args.egress_allow_http,
+        egress_allowed_hosts=args.egress_allowed_host or [],
+        egress_trusted_internal_hosts=args.egress_trusted_host or []))
     uvicorn.run(app, host=args.host, port=args.port)
     return 0
 
@@ -200,6 +204,15 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--database-url", default=None)
     s.add_argument("--world-seed", type=int, default=7)
     s.add_argument("--api-key", default=None)
+    s.add_argument("--egress-allow-private", action="store_true",
+                   help="let connectors reach private/loopback addresses (link-local and cloud "
+                        "metadata stay blocked); off by default")
+    s.add_argument("--egress-allow-http", action="store_true",
+                   help="let connectors use plain http (default: https only)")
+    s.add_argument("--egress-allowed-host", action="append", default=None, metavar="HOST",
+                   help="connector host allow-list entry (repeatable, '*.example.com' allowed)")
+    s.add_argument("--egress-trusted-host", action="append", default=None, metavar="HOST",
+                   help="host exempt from the private-address check only (repeatable)")
     s.set_defaults(func=cmd_serve)
     sub.add_parser("params", help="list tunable parameters").set_defaults(func=cmd_params)
     sub.add_parser("algorithms", help="list algorithms").set_defaults(func=cmd_algorithms)

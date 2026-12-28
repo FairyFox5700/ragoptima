@@ -12,8 +12,6 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from ragoptima.persistence.models import Base
-
 
 class Database:
     def __init__(self, url: str) -> None:
@@ -33,7 +31,9 @@ class Database:
         self._sessionmaker = sessionmaker(self.engine, expire_on_commit=False)
 
     def create_all(self) -> None:
-        Base.metadata.create_all(self.engine)
+        from ragoptima.persistence.metadata import import_all_models
+
+        import_all_models().create_all(self.engine)
 
     @contextmanager
     def session(self) -> Iterator[Session]:

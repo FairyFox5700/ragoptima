@@ -31,6 +31,8 @@ class HealthStatus(BaseModel):
     healthy: bool
     simulated: bool = False
     detail: str = ""
+    # False when no real reachability check was possible (e.g. no health endpoint declared).
+    verified: bool = True
 
 
 class Capabilities(BaseModel):
@@ -43,6 +45,9 @@ class Capabilities(BaseModel):
     retrieval_methods: list[str] = Field(default_factory=list)
     embedding_providers: list[str] = Field(default_factory=list)
     generation_providers: list[str] = Field(default_factory=list)
+    # Honesty fields: why a parameter is not configurable, and free-form caveats.
+    unsupported_reasons: dict[str, str] = Field(default_factory=dict)
+    notes: list[str] = Field(default_factory=list)
 
 
 class ValidationOutcome(BaseModel):

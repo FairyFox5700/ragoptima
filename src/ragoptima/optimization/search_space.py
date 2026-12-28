@@ -80,6 +80,10 @@ class SearchSpace(BaseModel):
             if rng is None:
                 continue
             if rng.choices is not None:
+                if not rng.choices:
+                    errors.append(f"{pid}: choices must not be empty")
+                if len({repr(c) for c in rng.choices}) != len(rng.choices):
+                    errors.append(f"{pid}: duplicate values in choices")
                 for c in rng.choices:
                     err = p.check_value(c)
                     if err:
@@ -97,6 +101,12 @@ class SearchSpace(BaseModel):
                 if lo < p.minimum or hi > p.maximum:
                     errors.append(f"{pid}: range [{lo}, {hi}] outside allowed "
                                   f"[{p.minimum}, {p.maximum}]")
+                elif lo <= hi and p.step:
+                    snapped = self.domain(registry, pid)
+                    if snapped.low is not None and snapped.high is not None \
+                            and snapped.low > snapped.high:
+                        errors.append(f"{pid}: range [{lo}, {hi}] contains no valid value on the "
+                                      f"step grid ({p.minimum} + k*{p.step})")
         return errors
 
     def domain(self, registry: ConfigurationRegistry, pid: str) -> Domain:

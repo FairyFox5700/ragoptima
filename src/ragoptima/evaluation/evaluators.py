@@ -252,6 +252,12 @@ class CostEvaluator(Evaluator):
     result_schema = dict(metric_kinds)
 
     def evaluate(self, ctx: EvalContext) -> EvaluatorOutput:
+        if ctx.response.metadata.get("token_usage_reported") is False:
+            # The application did not report token usage: cost is *unknown*, not zero.
+            return EvaluatorOutput(
+                metrics={"cost": None, "input_tokens": None, "output_tokens": None,
+                         "total_tokens": None},
+                details={"reason": "token usage not reported by the application"})
         u, p = ctx.response.token_usage, ctx.pricing
         bill = ctx.response.metadata.get("billable", {}) or {}
         cost = (u.input / 1000 * p.llm_input_per_1k + u.output / 1000 * p.llm_output_per_1k
