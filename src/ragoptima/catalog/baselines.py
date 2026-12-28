@@ -130,12 +130,13 @@ class BaselineService:
         snap = ConfigSnapshot.create(registry, res.config,
                                      description=f"baseline of application {req.application_id}")
         self.repo.save_snapshot(snap)
-        self.catalog.set_configuration_meta(snap.config_id, name=None,
+        self.catalog.add_configuration_meta(snap.config_id, name=None,
                                             application_id=req.application_id, tags=["baseline"])
         eid = self.repo.save_evaluation(
             kind="baseline", partition=req.partition, study_id=None, config_id=snap.config_id,
             aggregate=res.aggregate, case_evaluations=res.case_evaluations, cost=res.cost,
             simulated=res.simulated)
+        self.catalog.claim_evaluation(eid)  # tenant ownership (also what the request guard reads)
         caps = adapter.get_capabilities()
         if not caps.simulated and req.application_id != DEMO_APPLICATION_ID:
             notes.append("the configuration is the application's declared baseline; RAGOptima "
@@ -157,6 +158,8 @@ class BaselineService:
             raise ValidationFailedError("give either config or config_id, not both")
         if req.config_id:
             try:
+                if not self.catalog.configuration_visible(req.config_id):
+                    raise KeyError(req.config_id)
                 return dict(self.repo.get_snapshot(req.config_id).values)
             except KeyError:
                 raise NotFoundError(f"configuration {req.config_id!r} not found") from None
@@ -186,14 +189,15 @@ class BaselineService:
             e = self.repo.get_evaluation(evaluation_id)
         except KeyError:
             raise NotFoundError(f"baseline {evaluation_id!r} not found") from None
-        if e["kind"] != "baseline":
+        if e["kind"] != "baseline" or self.catalog.evaluation_tenant(evaluation_id) \
+                != self.catalog.tenant_id:
             raise NotFoundError(f"baseline {evaluation_id!r} not found")
         return self._view(e)
 
     def list_page(self, params: PageParams, *, application_id: str | None = None,
              dataset_id: str | None = None, partition: str | None = None,
              simulated: bool | None = None) -> dict[str, Any]:
-        evals = self.repo.list_evaluations(kind="baseline")
+        evals = self.catalog.owned_evaluations(self.repo.list_evaluations(kind="baseline"))
         if application_id or dataset_id:
             ids = self.catalog.evaluation_ids_for(application_id=application_id, dataset_id=dataset_id)
             evals = [e for e in evals if e["id"] in ids]
@@ -218,7 +222,8 @@ class BaselineService:
     def latest_for_application(self, application_id: str) -> dict[str, Any]:
         self.connectors.get(application_id)
         ids = self.catalog.evaluation_ids_for(application_id=application_id)
-        evals = [e for e in self.repo.list_evaluations(kind="baseline") if e["id"] in ids]
+        evals = [e for e in self.catalog.owned_evaluations(
+            self.repo.list_evaluations(kind="baseline")) if e["id"] in ids]
         if not evals:
             raise NotFoundError(f"application {application_id!r} has no baseline evaluation yet")
         return self._view(max(evals, key=lambda e: e["created_at"]))

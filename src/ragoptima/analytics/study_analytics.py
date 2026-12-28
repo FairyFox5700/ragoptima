@@ -25,7 +25,7 @@ from ragoptima.analytics.regression import RegressionConfig
 from ragoptima.analytics.sensitivity import sensitivity_analysis
 from ragoptima.analytics.tradeoffs import analyze_tradeoffs
 from ragoptima.analytics.trial_table import build_trial_table
-from ragoptima.config.registry import ConfigurationRegistry
+from ragoptima.config.registry import ConfigurationRegistry, RegistryDefinition
 from ragoptima.optimization.objectives import ObjectiveSet
 from ragoptima.optimization.search_space import SearchSpace
 from ragoptima.persistence.repository import Repository
@@ -63,14 +63,28 @@ class StudyAnalytics:
             raise StudyNotAnalysable(f"study {study_id} has no optimization spec to analyse")
         trials = self.repo.list_trials(study_id)
         objectives = ObjectiveSet.model_validate(spec["objectives"])
+        registry = self._study_registry(spec)
         summary = study.get("summary") or {}
         return {
             "study": study, "trials": trials, "objectives": objectives,
             "space": SearchSpace.model_validate(spec["search_space"]),
+            "registry": registry,
             "baseline": dict(self.repo.get_snapshot(study["baseline_config_id"]).values),
             "baseline_score": summary.get("baseline_score"),
             "sampling": _sampling(study["algorithm"]),
         }
+
+    def _study_registry(self, spec: Mapping[str, Any]) -> ConfigurationRegistry:
+        """The registry the study actually ran with: for a registered application that is the
+        application's own (recorded in the study's ``resolved`` block), else the default."""
+        recorded = (spec.get("resolved") or {}).get("registry")
+        if recorded:
+            try:
+                return ConfigurationRegistry.from_definition(
+                    RegistryDefinition.model_validate(recorded))
+            except (ValueError, KeyError):  # pragma: no cover - fall back to the shared registry
+                return self.registry
+        return self.registry
 
     @staticmethod
     def _trial_fingerprint(trials: list[dict[str, Any]], objectives: ObjectiveSet) -> str:
@@ -112,11 +126,11 @@ class StudyAnalytics:
         out: BaseModel
         if kind == "recommendations":
             out = build_recommendations(
-                trials, [], self.registry, objectives, space=inp["space"],
+                trials, [], inp["registry"], objectives, space=inp["space"],
                 baseline_config=inp["baseline"], baseline_score=inp["baseline_score"],
                 seed=seed, min_samples=min_samples, sampling=inp["sampling"], target=target)
             return out.model_dump(mode="json")
-        table = build_trial_table(trials, self.registry, target=target)
+        table = build_trial_table(trials, inp["registry"], target=target)
         if kind == "importance":
             out = parameter_importance(table, seed=seed, min_samples=min_samples,
                                        sampling=inp["sampling"])
@@ -132,7 +146,7 @@ class StudyAnalytics:
             out = interaction_analysis(table, seed=seed, min_samples=min_samples)
         else:  # tradeoffs: always on the scalar score table so every objective metric is present
             score_table = table if target == "score" else build_trial_table(
-                trials, self.registry, target="score")
+                trials, inp["registry"], target="score")
             out = analyze_tradeoffs(score_table, objectives)
         return out.model_dump(mode="json")
 
@@ -208,7 +222,7 @@ class StudyAnalytics:
             baseline_config=dict(self.repo.get_snapshot(base["config_id"]).values),
             candidate_config=dict(self.repo.get_snapshot(cand["config_id"]).values),
             seed=seed, min_pairs=min_pairs, confidence=confidence, regression=regression,
-            groups=self.categories if by_category else None)
+            groups=self._categories_for(base) if by_category else None)
         if base["partition"] == "holdout":
             cmp.warnings.append(
                 "Holdout evaluations: this comparison is a descriptive read of results that "
@@ -218,6 +232,18 @@ class StudyAnalytics:
         cid = self.repo.save_comparison(baseline_evaluation_id, candidate_evaluation_id, study_id,
                                         params, fp, payload)
         return self._comparison_envelope(self.repo.get_comparison(cid), cached=False)
+
+    def _categories_for(self, evaluation: Mapping[str, Any]) -> dict[str, str]:
+        """case id -> category (metadata only) for the dataset the evaluation's study used."""
+        cats = dict(self.categories)
+        sid = evaluation.get("study_id")
+        if sid:
+            try:
+                dv = self.repo.get_dataset_version(self.repo.get_study(sid)["dataset_key"])
+                cats.update({c.id: c.category for c in dv.cases})
+            except KeyError:
+                pass
+        return cats
 
     @staticmethod
     def _comparison_envelope(row: Mapping[str, Any], cached: bool) -> dict[str, Any]:

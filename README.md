@@ -143,12 +143,25 @@ curl -X POST localhost:8000/api/comparisons -H 'content-type: application/json' 
      -d '{"baseline_evaluation_id":"…","candidate_evaluation_id":"…"}'
 ```
 
-Applications, datasets, configurations and search spaces are **catalog records**: you can
-register, validate, test and version them, but an optimization study (`/api/optimization/start`
-or `/api/jobs/optimization`) still runs against the built-in simulated application and the
-built-in dataset - it cannot yet be pointed at a registered application or imported dataset.
-Black-box connectors are used for connection tests, request previews, capability discovery and
-baseline evaluations (see [docs/CONNECTORS.md](docs/CONNECTORS.md)).
+Applications, datasets, configurations and search spaces are **catalog records**, owned by the
+tenant that created them. Without extra fields a study runs against the built-in simulated
+application and dataset. To optimize *your* application, add explicit ids to the request (all
+optional, all of your own tenant):
+
+```bash
+curl -X POST localhost:8000/api/jobs/optimization -H 'content-type: application/json' \
+     -d '{"algorithm":"tpe","max_trials":30,"application_id":"…","dataset_id":"…","dataset_version":1,
+          "search_space_id":"…","search_space_version":1}'   # same fields on /api/optimization/start
+curl localhost:8000/api/optimization?limit=20                  # your studies, newest first
+```
+
+Capabilities and configuration are validated *before* any trial (an unsupported parameter is a
+refusal, never silently ignored); the optimizer only sees the train partition, the winner is
+chosen on validation and the holdout is evaluated once. Black-box applications run through the
+secure connector adapter (see [docs/CONNECTORS.md](docs/CONNECTORS.md) and
+[docs/OPTIMIZATION_GUIDE.md](docs/OPTIMIZATION_GUIDE.md)); their credential can live in the
+encrypted connection settings (`"secret_ref": "conn:NAME#KEY"`) or in the server environment
+(`env:NAME`).
 
 ### Background experiments (production path)
 
@@ -189,7 +202,7 @@ npm run verify                                    # lint + typecheck + 117 unit 
 Eleven screens: Overview, Applications, Configuration Studio, Dataset Studio, Experiment
 Builder, Live Optimization, Experiment Explorer, Comparison Studio, Parameter Insights,
 Recommendations, Reports. The default `.env.example` uses a same-origin `/backend` proxy because
-`ragoptima serve` sends no CORS headers. With platform auth enabled, enter an API key in the top
+`ragoptima serve` sends no CORS headers unless you set `RAGOPTIMA_CORS_ALLOWED_ORIGINS`. With platform auth enabled, enter an API key in the top
 bar. Details, the screen-to-endpoint map and the gaps: [docs/FRONTEND.md](docs/FRONTEND.md). The
 frontend has no Docker image.
 
@@ -227,7 +240,9 @@ SQLite by default (`sqlite:///./data/ragoptima.db`; Optuna studies in `data/optu
 claiming under concurrency, the audit chain and full studies; production schemas are managed by
 **Alembic** (`ragoptima db upgrade`, migrations ship in the package, a test fails when models
 and migrations drift). Revisions: `0001` core (7 tables), `0002` platform (5), `0003` catalog,
-analytics and evaluator metadata (12) = 24 tables. Optuna storage for multi-worker deployments
+analytics and evaluator metadata (12, explicit frozen DDL) = 24 tables, `0004` catalog tenant
+ownership (`tenant_id` columns, per-tenant unique names; existing rows become the `default`
+tenant's). Optuna storage for multi-worker deployments
 is a *separate* PostgreSQL database (`RAGOPTIMA_OPTUNA_STORAGE_URL`). Existing milestone-1 SQLite
 files can be adopted with `ragoptima db stamp 0001 && ragoptima db upgrade`.
 
@@ -260,21 +275,25 @@ docs/           guides (see Documentation above)     .github/  CI + security wor
   against a local HTTP server and real `langchain-core` / `llama-index-core` objects, **not** a
   real LLM or vector store; the optional extras (`langchain`, `llamaindex`, `ragas`, DSPy) were
   not live-tested.
-- **Studies cannot target registered catalog records yet.** Optimization (sync and jobs) uses the
-  built-in application and dataset; connectors serve connection tests, previews, capability
-  discovery and baseline evaluations. Connector secrets are `env:NAME` references; the encrypted
-  connection-settings store is not yet connected to connectors.
+- **Registered-application studies were verified against a local HTTP server only** (a real
+  black-box connector over HTTP, the secure adapter path, encrypted secrets, the partition
+  protocol) - not against a real LLM/vector-store product. Framework adapters (LangChain,
+  LlamaIndex) can be targeted too but only in the API process that registered their factories
+  (a separate Celery worker has none). A reachable application that reports no token usage has
+  an *undefined* cost, so a `max_cost`-only budget is refused.
 - **No automatic production mutation.** Exports are approval-gated files; nothing is ever applied.
 - **Sequential trials within a study** (concurrency is across jobs). Grid searches cannot be
   paused/resumed. Pause/cancel are cooperative at trial boundaries.
-- **Catalog records are global, not tenant-scoped.** Studies, evaluations, jobs, analyses and
-  comparisons are tenant-isolated; applications, datasets, configurations, search spaces and
-  baselines are shared by every tenant of one deployment. Any role with `run` can mutate them.
+- **Tenancy is application-level.** Every catalog record, study, job and baseline carries its
+  tenant; other tenants get 404. The built-in demo records are shared and read-only. A platform
+  admin gets no cross-tenant catalog access but sees every tenant's studies in the list
+  endpoint. There is no database row-level security and no per-tenant egress allow-list (one
+  server-wide policy). Custom parameters/constraints are per tenant.
 - **Frontend gaps.** The screens call only the milestone-1 endpoints plus health. Registering
   applications, dataset import/browse, saving configuration versions, background jobs,
   pause/resume/cancel, the analytics/recommendation endpoints and PDF reports show as "Not yet
-  supported". No CORS middleware in the backend (use the `/backend` proxy), no "list studies"
-  endpoint, no progress streaming, light theme only, no frontend Docker image.
+  supported" - the backend now has the list-studies endpoint and optional CORS they need, but the
+  UI is not wired to them. No progress streaming, light theme only, no frontend Docker image.
 - **Docker artefacts were never built or run** (no Docker daemon was available); the same topology
   was run as local processes. OTLP export was only tested against in-memory exporters.
 - SSO/OIDC, MFA, database row-level security, a default-on LLM judge, and write-time PII redaction

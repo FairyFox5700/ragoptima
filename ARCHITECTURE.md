@@ -14,11 +14,12 @@ optimization core (sections 1-8). Per-area detail lives in [docs/CONNECTORS.md](
 Given a RAG application (behind a `RAGAdapter`), an evaluation dataset and a search space,
 RAGOptima runs real experiments, learns from them (Optuna TPE / NSGA-II), and finds a
 configuration that beats the baseline, then validates it once on an untouched holdout set.
-The only application an optimization study runs against is a **deterministic simulated legal
-RAG** - every number it produces (retrieval, "LLM" answers, latency, cost) is simulated and
-labelled as such. Other applications (black-box HTTP, LangChain, LlamaIndex) can be registered,
-tested and baselined (section 9.1) but are not yet selectable as the target of a study. No paid
-API is used anywhere.
+By default an optimization study runs against a **deterministic simulated legal RAG** - every
+number it produces (retrieval, "LLM" answers, latency, cost) is simulated and labelled as such.
+A request may instead name, by explicit optional ids, a registered application (black-box HTTP,
+LangChain, LlamaIndex), an imported dataset version and a saved search-space version of the
+caller's own tenant (section 9.1, "Study targets"); those studies are labelled as live
+measurements. No paid API is used anywhere.
 
 ## 2. Component map
 
@@ -58,7 +59,7 @@ flowchart TD
         Evaluators["EvaluatorRegistry + metadata<br/>retrieval · answer · hallucination · citation · cost · latency"]
         Registry["ConfigurationRegistry + ConfigSnapshot<br/>immutable, hashed, JSON/YAML"]
         Dataset["Dataset model<br/>TestCase · DatasetVersion (content-hashed) · partitions · leakage checks"]
-        Persistence[("Persistence<br/>SQLAlchemy 2 models + repositories<br/>SQLite · PostgreSQL · Alembic 0001-0003")]
+        Persistence[("Persistence<br/>SQLAlchemy 2 models + repositories<br/>SQLite · PostgreSQL · Alembic 0001-0004")]
     end
 
     Runner --> Evaluators
@@ -94,7 +95,7 @@ flowchart TD
 | `analytics/pareto.py`, `comparison.py`, `verdict.py`, `regression.py` | Pareto front, paired bootstrap CIs, configurable regression detector, honest verdict | done |
 | `analytics/importance.py`, `sensitivity.py`, `correlation.py`, `interactions.py`, `tradeoffs.py`, `recommendations.py`, `study_analytics.py`, `trial_table.py` | Train-only parameter importance, sensitivity, correlations, interactions, trade-off explanations, grounded recommendations, stored results | done |
 | `service.py` | Orchestration: baseline -> loop -> validation -> single holdout -> report -> gated export; resume; analytics facade | done |
-| `persistence/` | SQLAlchemy models (core, platform, catalog), `Database`, repositories, immutability guards, Alembic migrations 0001-0003 | done (SQLite + PostgreSQL 16) |
+| `persistence/` | SQLAlchemy models (core, platform, catalog), `Database`, repositories, immutability guards, Alembic migrations 0001-0004 | done (SQLite + PostgreSQL 16) |
 | `api/app.py`, `api/routers/` | FastAPI app, structured errors, legacy API key; routers for applications/connectors, configurations, search spaces, datasets, evaluators/baselines | done |
 | `api/platform.py`, `orchestration/`, `security/`, `observability/` | See section 10 | done |
 | `cli.py`, `cli_platform.py`, `demo.py` | `ragoptima demo / serve / params / algorithms / db / keys / secrets / worker / beat / jobs / retention` | done |
@@ -238,11 +239,14 @@ exports), `0002` platform (5: jobs, API keys, audit events, connection settings,
 owners), `0003` integrated catalog/analytics (12: applications, custom parameters, custom
 constraints, configuration meta, search spaces, search-space versions, datasets, dataset version
 links, catalog audit events, evaluation meta, analysis results, comparisons) = **24 tables**.
-`0003` is check-first (it skips tables that already exist) so milestone-1/catalog-era SQLite files
-can be adopted with `ragoptima db stamp 0001 && ragoptima db upgrade`. `ragoptima db upgrade`
-applies the chain, `ragoptima db check` fails on drift, and `create_all` remains only for SQLite
-dev/test. Caveat: `0003` creates its tables from the *current* ORM metadata, so before the next
-schema change its table DDL should be frozen into explicit `op.create_table` calls.
+`0003` is **frozen explicit DDL** (it imports neither the ORM models nor `MetaData`; a test pins
+this) and check-first (it skips tables that already exist) so milestone-1/catalog-era SQLite
+files can be adopted with `ragoptima db stamp 0001 && ragoptima db upgrade`. `0004` adds catalog
+tenancy: `tenant_id` on applications, datasets, search spaces, configuration metadata, custom
+parameters/constraints and the catalog audit (existing rows -> `default`, the built-in demo
+records -> the reserved `_builtin` tenant), per-tenant unique names and a composite
+`(tenant_id, id)` key for custom parameters/constraints. `ragoptima db upgrade` applies the
+chain, `ragoptima db check` fails on drift, and `create_all` remains only for SQLite dev/test.
 Optuna storage is per-study SQLite by default or, for multi-worker
 deployments, a **dedicated** PostgreSQL database (`RAGOPTIMA_OPTUNA_STORAGE_URL`) - Optuna's
 own `studies`/`trials` tables collide with ours otherwise.
@@ -282,8 +286,10 @@ for usage; `tests/test_ragas_evaluator.py` covers everything that doesn't requir
   every address to pass (private, loopback, link-local, metadata, reserved ranges blocked unless
   explicitly allowed), connect to the validated IP (Host/SNI preserved), no redirects, no env
   proxies, no compression, size and time limits; error messages omit resolved IPs and scrub
-  secret values. Secrets are `env:NAME` references only. The guard is application level - pair it
-  with network egress filtering.
+  secret values. Secrets are references: `env:NAME` (never the platform's own `RAGOPTIMA_*`
+  variables; optionally restricted by `RAGOPTIMA_CONNECTOR_ENV_ALLOWLIST`) or
+  `conn:NAME#KEY` (a field of the *same tenant's* Fernet-encrypted connection settings, resolved
+  just-in-time). The guard is application level - pair it with network egress filtering.
 - **Catalog services** persist applications, configurations (immutable versions, history, diff,
   import/export), custom parameters and constraints, search spaces (versioned) and datasets
   (numbered immutable versions of `DatasetVersion`; import with per-row error reporting,
@@ -293,11 +299,28 @@ for usage; `tests/test_ragas_evaluator.py` covers everything that doesn't requir
 - **Evaluator catalog** (`/api/evaluators`, `/api/metrics`) exposes the existing evaluator and
   `METRIC_CATALOG` metadata; `/api/baselines` runs a baseline of a registered application on
   train/validation (never holdout). Unknown token usage yields an *undefined* cost, not zero.
-- **Boundary.** Registered applications are used for connection tests, request previews,
-  capability discovery and baselines. `OptimizationService` and background jobs still build the
-  synthetic adapter and built-in dataset; wiring a study to a registered application, dataset or
-  saved search space is not implemented. The encrypted connection-settings store (section 10) and
-  the connector `env:` secret references are separate mechanisms that are not yet connected.
+- **Tenancy.** `Catalog.for_tenant(tenant_id)` is the only way services are reached from the API
+  and from workers: a tenant-bound `CatalogRepository` reads the tenant's rows plus the read-only
+  rows of the reserved `_builtin` tenant and writes only the tenant's own; a foreign row is
+  indistinguishable from a missing one (404). Configuration snapshots are immutable, shared
+  content: they are reachable through their owner (catalog metadata row, else the study or
+  evaluation they were created for). Dataset content is shared by hash across tenants but only
+  reachable through an owned dataset record.
+- **Study targets.** `TargetSelection` (ids only, stored in the study spec) -> `resolve_target`
+  (`catalog/targets.py`): tenant-scoped lookups, the adapter is built through the secure
+  connector path (egress policy; secret references resolved for the same tenant), connected
+  (capability discovery) and health-checked, and the result is an `OptimizationService.for_target`
+  with the application's own registry, its connected adapter and the immutable dataset version.
+  Before the first trial the service refuses: search-space parameters the application does not
+  support (with the reason), an infrastructure-only parameter, a base configuration the adapter
+  rejects, a dataset version without train/validation/holdout cases, a saved search space linked
+  to another application, and (after the baseline) a `max_cost`-only budget the application
+  cannot honour because it reports no token usage. A baseline that cannot be answered fails the
+  study before any trial. The study spec records what the ids resolved to (versions, hashes, the
+  registry and capabilities) so it is reproducible and so analytics use the right registry.
+  Jobs pin dataset/search-space versions at submit time; the worker resolves them again for the
+  job's own tenant (`JobExecutor.target_resolver`), so the same code path serves thread, inline
+  and Celery workers (a worker builds its catalog from `RAGOPTIMA_*` settings + the database).
 
 ### 9.2 Optimization intelligence and analytics (`analytics/`, `optimization/`, `service.py`)
 
@@ -383,7 +406,8 @@ Flow. Eleven screens: Overview, Applications, Configuration Studio, Dataset Stud
 Builder, Live Optimization, Experiment Explorer, Comparison Studio, Parameter Insights,
 Recommendations, Reports. Every number is fetched from the backend and validated against Zod
 schemas (contract drift surfaces as an error, not bad UI). The browser talks to the API through a
-same-origin `/backend` rewrite (the backend has no CORS middleware), sends `X-API-Key` from
+same-origin `/backend` rewrite (the backend has CORS middleware but it is off unless
+`RAGOPTIMA_CORS_ALLOWED_ORIGINS` lists explicit origins), sends `X-API-Key` from
 `sessionStorage`, and runs under a per-request-nonce CSP. Controls the UI cannot serve are
 rendered as disabled "Not yet supported" buttons that never fire a request.
 
@@ -401,18 +425,16 @@ against mocked and live backends).
   against a local HTTP server; LangChain/LlamaIndex against real `langchain-core` /
   `llama-index-core` objects; neither against a real LLM or vector store. The optional extras
   (`langchain`, `llamaindex`, `ragas`, `dspy`) are not live-tested.
-- **Studies are not wired to catalog records**: no application/dataset/search-space selection in
-  `optimization/start` or `jobs/optimization` (the job request also lacks the
-  `max_consecutive_failures` and regression-config options of the synchronous request).
-  Connector `env:` secrets and the encrypted connection-settings store are not connected.
+- **Registered targets are verified against a local HTTP server**, not a real vendor product;
+  LangChain/LlamaIndex targets work only in a process that registered their factories.
+  Per-tenant egress allow-lists do not exist (one server-wide policy).
 - **No automatic production mutation.** Export returns an approval-gated file; nothing is applied.
 - **Parallel trials within one study** (Optuna `constant_liar`): not built; trials of a study run
   sequentially. Concurrency is across jobs. Grid searches are not resumable; pause/cancel are
   cooperative at trial boundaries.
-- **Tenancy gap:** applications, datasets, configurations, search spaces, baselines and the
-  catalog audit are global to a deployment; any role with `run` can mutate them. Studies,
-  evaluations, jobs, analyses, comparisons, API keys, connection settings and the security audit
-  are tenant-isolated.
+- **Tenancy** is enforced in the application layer for every resource (catalog records,
+  studies, evaluations, jobs, analyses, comparisons, API keys, connection settings, both audit
+  trails); there is no database row-level security, and the built-in demo records are shared.
 - **Evaluators:** an opt-in RAGAS LLM judge exists (section 8) but is not wired into the
   demo/API/search loop; no semantic-similarity metric, judge calibration, human review or
   disagreement reporting.
@@ -423,10 +445,11 @@ against mocked and live backends).
 - **Security/governance:** SSO/OIDC, MFA, database row-level security, field-level encryption of
   experiment data and write-time PII redaction of stored cases are not built (docs/SECURITY.md
   has the exact boundary). The SSRF guard is application level.
-- **Database:** 24 tables exist; the spec's ~50 do not. Migration `0003` is generated from live
-  metadata (section 7).
+- **Database:** 24 tables exist; the spec's ~50 do not. Migrations `0001`-`0003` are explicit
+  DDL; `0004` adds catalog tenancy (section 7).
 - **Observability:** traces/metrics are only exercised against in-memory exporters, never a real
   OTLP collector.
-- **Frontend:** see section 11 (unwired catalog/analytics/job endpoints, no CORS, no list-studies
-  endpoint, no progress streaming, light theme only, no Docker image).
+- **Frontend:** see section 11 (unwired catalog/analytics/job endpoints - the backend now offers
+  the list-studies endpoint and optional CORS - no progress streaming, light theme only, no
+  Docker image).
 - **Docker artefacts are statically validated but were never built or run** (no Docker daemon).

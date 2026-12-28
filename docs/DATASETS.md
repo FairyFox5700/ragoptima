@@ -67,7 +67,12 @@ grouping to mean anything.
 * The audit trail records *what* and *why*; with platform auth enabled the *who* is in the
   platform audit event for the same request (`audit_events`), but the catalog event itself has no actor.
 
-Datasets are global to a deployment (not tenant-scoped); see [SECURITY.md](SECURITY.md) section 4. Related:
+Datasets are owned by the tenant that created them (names are unique per tenant; other tenants get
+404; the built-in demo dataset is shared and read-only) - see [SECURITY.md](SECURITY.md) section 4.
+Identical content imported by two tenants shares one immutable content row (by hash) but each
+tenant only reaches it through its own dataset record, and "in use" checks only count the
+tenant's own studies. A dataset version used as a study target needs cases in the `train`,
+`validation` **and** `holdout` partitions. Related:
 [API.md](API.md), [EVALUATION_GUIDE.md](EVALUATION_GUIDE.md), [CONNECTORS.md](CONNECTORS.md),
 [FRONTEND.md](FRONTEND.md) (the Dataset Studio screen is not wired to these endpoints yet). An
 imported dataset cannot yet be selected as the target of an optimization study.

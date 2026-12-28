@@ -7,10 +7,11 @@ results are **SIMULATED** (see the `simulated` / `notice` fields).
 
 | Topic | Behaviour |
 |---|---|
-| Errors | always `{"error": {"code": "<machine_code>", "message": "<human text>"}}`. Codes: `unauthorized` 401, `forbidden` 403, `not_found` 404, `validation_error` 422, `invalid_request` 400, `invalid_transition` 409, `idempotency_conflict` 409, `rate_limited` 429, `queue_full` 429, `export_refused` 403, `secrets_unavailable` 503, `internal_error` 500 |
+| Errors | always `{"error": {"code": "<machine_code>", "message": "<human text>"}}`. Codes: `unauthorized` 401, `forbidden` 403, `not_found` 404, `validation_error` 422, `invalid_request` 400, `invalid_transition` 409, `idempotency_conflict` 409, `rate_limited` 429, `queue_full` 429, `export_refused` 403, `secrets_unavailable` 503, `application_unreachable` 502, `search_space_application_mismatch` 422, `read_only` 409 (built-in demo records), `in_use` 409, `internal_error` 500 |
 | Auth | `X-API-Key: <key>` or `Authorization: Bearer <key>`. With `RAGOPTIMA_AUTH_MODE=disabled` (local default) every caller is an anonymous platform admin - never expose that mode to a network. Public: `/health*`, `/docs`, `/openapi.json` |
 | Roles | `viewer` read · `operator` + run experiments · `approver` + export · `admin` + manage keys/connection settings/audit. Details in [SECURITY.md](SECURITY.md) |
-| Tenancy | the tenant comes from the API key, never from a header. Other tenants' resources answer **404** |
+| Tenancy | the tenant comes from the API key, never from a header. Other tenants' resources - studies, jobs, evaluations **and every catalog record** - answer **404**; list endpoints only return the caller's own records (plus the shared, read-only built-in demo records) |
+| CORS | **off by default** (no `Access-Control-*` headers). `RAGOPTIMA_CORS_ALLOWED_ORIGINS` lists explicit origins (no wildcards); then preflights (`OPTIONS`) are answered without credentials, allowed origins get `Access-Control-Allow-Origin` (also on 401/403/429 so the UI can read the error) and the headers `Authorization, Content-Type, X-API-Key, Idempotency-Key, X-Request-ID` are allowed; `X-Request-ID` and the rate-limit headers are exposed. Credentials mode is opt-in (`RAGOPTIMA_CORS_ALLOW_CREDENTIALS`) |
 | Rate limit | every response carries `X-RateLimit-Limit` / `X-RateLimit-Remaining`; over the limit: `429` + `Retry-After`. `/health*` exempt |
 | Correlation | send `X-Request-ID` (echoed) or one is generated; it appears in logs and audit events |
 | Pagination | `limit` (1-200/500) + `offset`; list responses are `{"total","limit","offset","items"}` |
@@ -64,12 +65,27 @@ Request (`extra` fields are rejected):
 ```json
 {"name": "nightly", "algorithm": "tpe", "mode": "quality_first", "max_trials": 12, "seed": 0,
  "search_space": "demo", "max_seconds": null, "max_cost": null, "patience": null,
- "top_n_for_validation": 3}
+ "top_n_for_validation": 3, "max_consecutive_failures": null, "regression_config": null,
+ "application_id": null, "dataset_id": null, "dataset_version": null,
+ "search_space_id": null, "search_space_version": null}
 ```
 
 `algorithm`: `random | grid | tpe | nsga2` · `mode`: `quality_first | cost_efficiency | balanced`
 (or a full `objectives` object, required for `nsga2`) · `search_space`: `"demo"` or a
 `SearchSpace` object · `max_trials` ≤ 5000. At least one hard budget is always applied.
+
+**Study targets (optional ids).** Leave `application_id`, `dataset_id`/`dataset_version` and
+`search_space_id`/`search_space_version` out and the study runs against the built-in simulated
+legal RAG, its demo dataset and `search_space` - exactly as before. Name any of them and the study
+runs against *your tenant's* registered application, imported dataset version and saved search
+space (unnamed parts default to the demo's; a version needs its id; `search_space_id` together with
+an inline `search_space` is a `400`). A job pins the versions at submit time (the stored spec shows
+them); an id of another tenant or a missing record is `404` at submit. Before the first trial
+the application's real capabilities are checked - unsupported parameters, a base configuration it
+rejects, a dataset without train/validation/holdout cases, an unreachable application
+(`502 application_unreachable`) and a failing baseline are refused/failed up front; see
+[OPTIMIZATION_GUIDE.md](OPTIMIZATION_GUIDE.md#optimizing-a-registered-application). Such studies
+report `simulated: false` and record what they ran against in `spec.resolved`.
 
 Real response (thread backend, trimmed):
 
@@ -131,7 +147,8 @@ Semantics worth knowing:
 | `GET /api/datasets/demo/statistics` | read |
 | `POST /api/evaluations/baseline` | run |
 | `GET /api/evaluations?kind=&study_id=` · `GET /api/evaluations/{id}` | read (list is filtered to the caller's tenant) |
-| `POST /api/optimization/start` | run - **synchronous**, ≤ 200 trials; the local fallback. Prefer `/api/jobs/optimization` |
+| `POST /api/optimization/start` | run - **synchronous**, ≤ 200 trials; the local fallback. Prefer `/api/jobs/optimization`. Accepts the same optional target ids as the job request |
+| `GET /api/optimization?status=&algorithm=&q=&sort=&order=&limit=&offset=` | read - **the caller's own studies**, newest first (`sort`: `created_at\|updated_at\|name\|status`, `limit` ≤ 200). A platform admin sees every tenant's studies (items carry `tenant_id`). Items: `id, name, algorithm, status, stop_reason, simulated, tenant_id, created_at, updated_at, n_trials, application_id, dataset_id, dataset_version, search_space_id, baseline_score, winner_validation_score, holdout_improvement, verdict, links` - no trials, spec or per-case data |
 | `GET /api/optimization/{id}` · `/trials` · `/best-trials` · `/pareto-frontier` · `/comparison` | read |
 | `GET /api/reports/{id}` | read |
 | `POST /api/optimization/{id}/export` | **approve**; needs `approved_by` and a holdout evaluation; returns the config, applies nothing |
@@ -183,16 +200,25 @@ needs at least `operator` (`run`). Interactive details for every route are in Op
 
 Tenancy: study, evaluation, job, analysis and comparison ids are tenant-checked (foreign ids
 answer 404; comparison bodies naming a foreign evaluation answer 404; `GET /api/comparisons` lists
-only the caller's). Applications, datasets, configurations, search spaces and baselines are
-**global to the deployment** (not tenant-scoped).
+only the caller's). **Applications, datasets, configurations, search spaces, custom
+parameters/constraints, baselines and the catalog audit are tenant-scoped too**: a record belongs
+to the tenant whose key created it; names are unique per tenant; reading or changing another
+tenant's record answers 404; every list contains only the caller's records. The built-in demo
+application, demo dataset and `demo-legal-rag` search space are visible to everybody and
+read-only (`409 read_only` on change). A configuration created for a study (winner, baseline)
+belongs to the study's tenant; `GET /api/configurations` lists the configurations registered
+through the catalog (configuration API, baselines) - a study's internal trial snapshots are
+reachable by id only. Custom parameters/constraints change only the creating tenant's registry.
+A platform admin has no cross-tenant access to catalog records. See [SECURITY.md](SECURITY.md) §4.
+
+Connector credentials: an application's `auth.secret_ref` is `env:NAME` (server environment,
+never the platform's own `RAGOPTIMA_*` variables) or `conn:NAME#KEY` (a field of the same tenant's
+encrypted connection settings `NAME`, see [CONNECTORS.md](CONNECTORS.md)); plaintext is never
+returned by any endpoint.
 
 ## Not in this API (yet)
 
-- Selecting a registered application, dataset or saved search space as the target of an
-  optimization study (`/api/optimization/start` and `/api/jobs/optimization` use the built-in
-  simulated application and dataset; `JobRequest` also lacks `max_consecutive_failures` and
-  `regression_config`).
-- A "list studies" endpoint, CORS middleware, server-sent events / WebSocket progress streaming
-  (poll `GET /api/jobs/{id}`; the `progress` field updates after every trial), PDF reports,
-  SSO/OIDC.
-- Connector use of the encrypted connection-settings store (connectors use `env:NAME` secrets).
+- Server-sent events / WebSocket progress streaming (poll `GET /api/jobs/{id}`; the `progress`
+  field updates after every trial), PDF reports, SSO/OIDC.
+- Per-tenant egress allow-lists (one server-wide connector egress policy) and cross-tenant
+  catalog administration.

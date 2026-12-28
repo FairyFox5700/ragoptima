@@ -11,8 +11,11 @@ from __future__ import annotations
 import os
 from collections.abc import Mapping
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
+
+from ragoptima.connectors.ssrf import EgressPolicy
 
 ExecutionBackend = Literal["inline", "thread", "celery"]
 AuthMode = Literal["disabled", "api_key"]
@@ -50,6 +53,21 @@ class PlatformSettings(BaseModel):
     rate_limit_burst: int = Field(default=10_000, ge=1)
     trust_proxy_headers: bool = False
 
+    # --- browser access (CORS): OFF unless origins are listed; never a wildcard
+    cors_allowed_origins: list[str] = Field(default_factory=list)
+    cors_allow_credentials: bool = False
+    cors_max_age_seconds: int = Field(default=600, ge=0, le=86400)
+
+    # --- connector egress (outbound requests of black-box applications; server policy)
+    egress_allow_private_networks: bool = False
+    egress_allow_insecure_http: bool = False
+    egress_allowed_hosts: list[str] = Field(default_factory=list)
+    egress_trusted_internal_hosts: list[str] = Field(default_factory=list)
+    egress_allowed_ports: list[int] | None = None
+    # Which ``env:NAME`` references connectors may use (exact names or ``PREFIX*``). ``None`` =
+    # any variable except the platform's own ``RAGOPTIMA_*`` secrets.
+    connector_env_allowlist: list[str] | None = None
+
     # --- retention / privacy (None = keep forever)
     job_retention_days: int | None = Field(default=None, ge=1)
     case_retention_days: int | None = Field(default=None, ge=1)
@@ -64,6 +82,23 @@ class PlatformSettings(BaseModel):
     log_json: bool = False
     log_level: str = "INFO"
 
+    @field_validator("cors_allowed_origins")
+    @classmethod
+    def _origins(cls, v: list[str]) -> list[str]:
+        out: list[str] = []
+        for raw in v:
+            o = raw.strip().rstrip("/")
+            if not o:
+                continue
+            parsed = urlsplit(o)
+            if (o == "*" or "*" in o or parsed.scheme not in ("http", "https")
+                    or not parsed.netloc or parsed.path or parsed.query or parsed.fragment):
+                raise ValueError(
+                    f"invalid CORS origin {raw!r}: list explicit origins such as "
+                    "'https://app.example.com' (no wildcards, no paths)")
+            out.append(f"{parsed.scheme}://{parsed.netloc}".lower())
+        return list(dict.fromkeys(out))
+
     @model_validator(mode="after")
     def _check(self) -> PlatformSettings:
         if self.execution_backend == "celery" and not (self.celery_broker_url or self.redis_url):
@@ -72,6 +107,15 @@ class PlatformSettings(BaseModel):
         if self.max_concurrent_jobs_per_tenant > self.max_concurrent_jobs:
             raise ValueError("max_concurrent_jobs_per_tenant must be <= max_concurrent_jobs")
         return self
+
+    def egress_policy(self) -> EgressPolicy:
+        return EgressPolicy(
+            allow_private_networks=self.egress_allow_private_networks,
+            allow_insecure_http=self.egress_allow_insecure_http,
+            allowed_hosts=list(self.egress_allowed_hosts),
+            trusted_internal_hosts=list(self.egress_trusted_internal_hosts),
+            allowed_ports=list(self.egress_allowed_ports)
+            if self.egress_allowed_ports is not None else None)
 
     @property
     def broker_url(self) -> str | None:
@@ -98,7 +142,10 @@ class PlatformSettings(BaseModel):
             if raw is None or raw == "":
                 continue
             ann = str(field.annotation)
-            if "bool" in ann:
+            if ann.startswith("list") or "list[" in ann:
+                items = [x.strip() for x in raw.split(",") if x.strip()]
+                data[name] = [int(x) for x in items] if "int" in ann else items
+            elif "bool" in ann:
                 data[name] = _bool(raw)
             elif "float" in ann:
                 data[name] = float(raw)

@@ -7,10 +7,10 @@ LlamaIndex adapters. This guide covers the contract, secrets handling and the sa
 adapter must follow; **[CONNECTORS.md](CONNECTORS.md)** documents the black-box spec, the egress
 policy and the application/connection-test endpoints.
 
-> **Scope note.** Two secret mechanisms exist and are not yet connected: connector definitions
-> reference `env:NAME` secrets (CONNECTORS.md), while section 2 below describes the platform's
-> Fernet-encrypted, tenant-scoped connection settings. Registered applications are not yet used as
-> the target of an optimization study.
+> **Scope note.** Connector definitions reference secrets as `env:NAME` or `conn:NAME#KEY`; the
+> latter is a field of the caller's own tenant's Fernet-encrypted connection settings (section 2).
+> Registered applications can be the target of optimization studies and background jobs
+> (OPTIMIZATION_GUIDE.md, "Optimizing a registered application").
 
 ## 1. The contract (`ragoptima.adapters.base.RAGAdapter`)
 
@@ -78,7 +78,14 @@ curl -X PUT localhost:8000/api/connection-settings/prod-rag -H "X-API-Key: $ADMI
 # -> {"name":"prod-rag","config":{…},"secret_keys":["api_key"],…}   (values are never returned)
 ```
 
-In code (connector construction time, never in a request handler's response path):
+Black-box HTTP connectors need no code: reference the field from the definition and the platform
+resolves it for the owning tenant when the adapter connects:
+
+```json
+"auth": {"type": "bearer", "secret_ref": "conn:prod-rag#api_key"}
+```
+
+For a hand-written adapter (connector construction time, never in a request handler's response path):
 
 ```python
 secrets = platform.connections.reveal(tenant_id, "prod-rag")   # {"api_key": "sk-live-…"}

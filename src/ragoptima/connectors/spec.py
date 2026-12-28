@@ -3,7 +3,7 @@
 A connector is *data*: where to call, how to place the question and each tunable parameter into
 the request, and which response fields hold the answer / documents / usage. There is no code,
 no templating language and no script hook; unknown fields are rejected. Secrets are references
-(``env:NAME``), never values. See :mod:`ragoptima.connectors.paths` for the path language and
+(``env:NAME`` or ``conn:NAME#KEY``), never values. See :mod:`ragoptima.connectors.paths` for the path language and
 :mod:`ragoptima.connectors.ssrf` for the (server-side) egress policy that governs the URL.
 """
 
@@ -74,7 +74,7 @@ class AuthConfig(_Strict):
                 raise ValueError("auth.secret_ref given but auth.type is 'none'")
             return self
         if self.secret_ref is None or not SECRET_REF_PATTERN.match(self.secret_ref):
-            raise ValueError("auth.secret_ref must be a reference like env:MY_API_KEY - secret "
+            raise ValueError("auth.secret_ref must be a reference like env:MY_API_KEY or conn:NAME#KEY - secret "
                              "values are never accepted in a connector definition")
         if self.type == "basic" and not self.username:
             raise ValueError("auth.username is required for basic auth")

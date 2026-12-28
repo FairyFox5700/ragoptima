@@ -26,6 +26,9 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.routing import Match
 
 from ragoptima import __version__
+from ragoptima.analytics.regression import RegressionConfig
+from ragoptima.catalog.container import Catalog
+from ragoptima.catalog.targets import pin_selection
 from ragoptima.observability.logs import bind_request_context, clear_request_context
 from ragoptima.observability.telemetry import Telemetry, get_telemetry
 from ragoptima.optimization.engine import Algorithm
@@ -62,6 +65,7 @@ from ragoptima.security.secrets import (
 )
 from ragoptima.security.tenancy import TenantGuard
 from ragoptima.settings import PlatformSettings
+from ragoptima.targets import TargetSelection
 
 log = logging.getLogger("ragoptima.platform")
 
@@ -91,16 +95,38 @@ class JobRequest(BaseModel):
     patience: int | None = Field(default=None, ge=1)
     seed: int = 0
     top_n_for_validation: int = Field(default=3, ge=1, le=10)
+    max_consecutive_failures: int | None = Field(default=None, ge=1)
+    regression_config: RegressionConfig | None = None
+    # Optional: run against registered catalog records of the caller's tenant instead of the
+    # built-in simulated demo. Omit all of them to keep the demo defaults.
+    application_id: str | None = Field(default=None, max_length=64)
+    dataset_id: str | None = Field(default=None, max_length=64)
+    dataset_version: int | None = Field(default=None, ge=1)
+    search_space_id: str | None = Field(default=None, max_length=64)
+    search_space_version: int | None = Field(default=None, ge=1)
 
-    def to_spec(self) -> dict[str, Any]:
+    def selection(self) -> TargetSelection | None:
+        sel = TargetSelection.from_fields(
+            application_id=self.application_id, dataset_id=self.dataset_id,
+            dataset_version=self.dataset_version, search_space_id=self.search_space_id,
+            search_space_version=self.search_space_version)
+        if sel is not None and sel.search_space_id and self.search_space != "demo":
+            raise ValueError("give either an inline search_space or search_space_id, not both")
+        return sel
+
+    def to_spec(self, selection: TargetSelection | None = None,
+                saved_space: SearchSpace | None = None) -> dict[str, Any]:
         from ragoptima.demo import build_spec, demo_search_space
 
-        space = demo_search_space() if self.search_space == "demo" else self.search_space
+        space = saved_space or (demo_search_space() if self.search_space == "demo"
+                                else self.search_space)
         spec = build_spec(
             name=self.name, algorithm=self.algorithm, mode=self.mode, objectives=self.objectives,
             search_space=space, max_trials=self.max_trials, max_seconds=self.max_seconds,
             max_cost=self.max_cost, patience=self.patience, seed=self.seed,
-            top_n=self.top_n_for_validation)
+            top_n=self.top_n_for_validation,
+            max_consecutive_failures=self.max_consecutive_failures,
+            regression_config=self.regression_config, target=selection)
         return spec.model_dump(mode="json")
 
 
@@ -156,6 +182,7 @@ class Platform:
         self.keys: ApiKeyStore | None = None
         self.tenants: TenantGuard | None = None
         self.connections: ConnectionSettingsStore | None = None
+        self.catalog: Catalog | None = None
         self.schema_managed_by_alembic = False
         self._db_url = ""
 
@@ -166,7 +193,8 @@ class Platform:
         self.runtime = build_runtime(
             s, db=db, data_dir=data_dir, world_seed=world_seed,
             service_factory=self._service_factory, backend=self._backend,
-            telemetry=self.telemetry, redactor=self.redactor, celery_app=self._celery_app)
+            telemetry=self.telemetry, redactor=self.redactor, celery_app=self._celery_app,
+            catalog=self._catalog_or_lazy)
         self.keys = ApiKeyStore(db, s.key_hash_secret.get_secret_value())
         self.authenticator = Authenticator(s, self.keys, self.legacy_api_key)
         self.tenants = TenantGuard(db)
@@ -178,6 +206,22 @@ class Platform:
                                + "; ".join(s.insecure_defaults()))
         if s.execution_backend == "thread":
             self.runtime.manager.recover(redispatch_queued_older_than=0)  # restart recovery
+
+    def attach_catalog(self, catalog: Catalog) -> None:
+        """The API process shares its catalog (and therefore its connector overrides) with the
+        in-process job backends; a separate worker process builds its own from settings."""
+        self.catalog = catalog
+
+    def _catalog_or_lazy(self) -> Catalog:
+        if self.catalog is not None:
+            return self.catalog
+        from ragoptima.orchestration.runtime import lazy_catalog_for
+
+        assert self.runtime is not None
+        fallback = lazy_catalog_for(self.settings, self.runtime.db,
+                                    self.runtime.executor.service_factory)
+        self.catalog = fallback()
+        return self.catalog
 
     def stop(self) -> None:
         if self.runtime is not None:
@@ -359,7 +403,12 @@ class Platform:
                            alias="Idempotency-Key", min_length=1, max_length=128)] = None
                        ) -> dict[str, Any]:
             try:
-                spec = body.to_spec()
+                selection, saved_space = body.selection(), None
+                if selection is not None:
+                    # tenant-scoped existence check + version pinning (no network call here)
+                    cat = pf._catalog_or_lazy().for_tenant(pf.principal(request).tenant_id)
+                    selection, saved_space = pin_selection(cat, selection)
+                spec = body.to_spec(selection, saved_space)
                 job, created = rt().manager.submit(pf.actor(request), spec, idempotency_key)
             except (ValueError, ValidationError) as e:
                 return err(400, "invalid_request", str(e))  # type: ignore[return-value]

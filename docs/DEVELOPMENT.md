@@ -38,7 +38,7 @@ src/ragoptima/
   security/       auth.py · rbac.py · tenancy.py · ratelimit.py · secrets.py · audit.py · pii.py
   observability/  telemetry.py (OpenTelemetry) · logs.py (structured logging)
   persistence/    db.py · models.py · catalog_models.py · platform_models.py · repository.py ·
-                  catalog_repo.py · migrate.py · migrations/ (Alembic env + versions/ 0001-0003)
+                  catalog_repo.py · migrate.py · migrations/ (Alembic env + versions/ 0001-0004)
   settings.py     PlatformSettings: every RAGOPTIMA_* variable
   cli.py, cli_platform.py   ragoptima demo|serve|analyze|params|algorithms|db|keys|secrets|worker|beat|jobs|retention
   ... optimization / evaluation / experiments / datasets / adapters / synthetic (see ARCHITECTURE)
@@ -131,10 +131,14 @@ not at head.
 
 **Merged tracks.** The connector/catalog, analytics and platform tables were reconciled in
 `0003_integrated_schema.py` (12 tables; two parallel audit tables were kept as
-`audit_events` (platform, hash-chained) and `catalog_audit_events` (catalog)). Any further new
-table needs its own revision; the drift test fails the build until it has one. `0003` currently
-builds its tables from the live ORM metadata - freeze them into explicit `op.create_table` calls
-when the next revision is added so that old revisions stay reproducible.
+`audit_events` (platform, hash-chained) and `catalog_audit_events` (catalog)). `0003` is frozen
+explicit DDL - it does not import the ORM models (`test_revision_0003_does_not_depend_on_live_orm_metadata`
+fails if it ever does) - and `0004_catalog_tenancy.py` adds tenant ownership. Rules for the next
+revision: write explicit `op.create_table` / `batch_alter_table` calls (never `create_all`),
+make them check-first when databases may already contain the change, give constraints explicit
+names, add a backfill for existing rows and a data test (see the `0004` tests in
+`test_migrations.py` and `test_integration_postgres.py`); the drift test fails the build until the
+models and the chain agree.
 
 ## 5. Running the stack locally
 

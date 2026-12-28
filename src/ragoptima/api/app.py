@@ -17,12 +17,14 @@ from typing import Annotated, Any, Literal
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from ragoptima import __version__
+from ragoptima.adapters.base import AdapterError
 from ragoptima.adapters.registry import ExtensionFactory
 from ragoptima.analytics.regression import RegressionConfig
 from ragoptima.analytics.study_analytics import ANALYSIS_KINDS, StudyNotAnalysable
@@ -34,10 +36,12 @@ from ragoptima.api.errors import (
 )
 
 __all__ = ["ApiError", "AppOverrides", "Settings", "create_app"]
+from ragoptima.api.deps import request_tenant
 from ragoptima.api.platform import Platform
 from ragoptima.api.routers import configurations, connectors, datasets, evaluation, search_spaces
 from ragoptima.catalog.container import build_catalog
 from ragoptima.catalog.errors import DomainError
+from ragoptima.catalog.targets import resolve_target
 from ragoptima.connectors.secrets import SecretResolver
 from ragoptima.connectors.ssrf import EgressPolicy, Resolver
 from ragoptima.demo import build_spec, default_world, demo_search_space, make_service
@@ -50,6 +54,7 @@ from ragoptima.optimization.prompt_optimizer import (
 from ragoptima.optimization.search_space import SearchSpace
 from ragoptima.service import ExportRefused, OptimizationService
 from ragoptima.settings import PlatformSettings
+from ragoptima.targets import TargetSelection
 
 MAX_API_TRIALS = 200  # the synchronous demo endpoint is deliberately bounded
 
@@ -69,12 +74,20 @@ class Settings(BaseModel):
     platform: PlatformSettings = Field(default_factory=PlatformSettings.from_env)
 
     def egress_policy(self) -> EgressPolicy:
+        """Server egress policy: these settings combined with ``RAGOPTIMA_EGRESS_*`` (the
+        variables the worker processes read), so API and workers can never disagree by being
+        configured through different channels - the more permissive flag of the two applies only
+        if *either* source explicitly opted in."""
+        env = self.platform.egress_policy()
+        ports = self.egress_allowed_ports if self.egress_allowed_ports is not None \
+            else env.allowed_ports
         return EgressPolicy(
-            allow_private_networks=self.egress_allow_private_networks,
-            allow_insecure_http=self.egress_allow_insecure_http,
-            allowed_hosts=self.egress_allowed_hosts,
-            trusted_internal_hosts=self.egress_trusted_internal_hosts,
-            allowed_ports=self.egress_allowed_ports)
+            allow_private_networks=self.egress_allow_private_networks or env.allow_private_networks,
+            allow_insecure_http=self.egress_allow_insecure_http or env.allow_insecure_http,
+            allowed_hosts=list(dict.fromkeys([*self.egress_allowed_hosts, *env.allowed_hosts])),
+            trusted_internal_hosts=list(dict.fromkeys(
+                [*self.egress_trusted_internal_hosts, *env.trusted_internal_hosts])),
+            allowed_ports=ports)
 
 
 @dataclass
@@ -103,6 +116,22 @@ class StartRequest(BaseModel):
     seed: int = 0
     top_n_for_validation: int = Field(default=3, ge=1, le=10)
     regression_config: RegressionConfig | None = None
+    # Optional ids of registered catalog records of the caller's tenant. Omit all of them for the
+    # built-in simulated demo (application, dataset and `search_space`).
+    application_id: str | None = Field(default=None, max_length=64)
+    dataset_id: str | None = Field(default=None, max_length=64)
+    dataset_version: int | None = Field(default=None, ge=1)
+    search_space_id: str | None = Field(default=None, max_length=64)
+    search_space_version: int | None = Field(default=None, ge=1)
+
+    def selection(self) -> TargetSelection | None:
+        sel = TargetSelection.from_fields(
+            application_id=self.application_id, dataset_id=self.dataset_id,
+            dataset_version=self.dataset_version, search_space_id=self.search_space_id,
+            search_space_version=self.search_space_version)
+        if sel is not None and sel.search_space_id and self.search_space != "demo":
+            raise ValueError("give either an inline search_space or search_space_id, not both")
+        return sel
 
 
 class ExportRequest(BaseModel):
@@ -152,11 +181,15 @@ def create_app(settings: Settings | None = None,
             world, cfg.database_url, cfg.data_dir,
             optuna_storage_url=cfg.platform.optuna_storage_url,
             create_schema=cfg.platform.auto_create_schema)
+        pf.start(app.state.service.repo.db, cfg.data_dir, cfg.world_seed, cfg.database_url)
         app.state.catalog = build_catalog(
             app.state.service, policy=cfg.egress_policy(), secrets=ov.secrets,
             resolver=ov.resolver, transport=ov.transport,
-            extension_factories=ov.extension_factories)
-        pf.start(app.state.service.repo.db, cfg.data_dir, cfg.world_seed, cfg.database_url)
+            extension_factories=ov.extension_factories,
+            connections=pf.connections if pf.connections is not None and pf.connections.box
+            is not None else None,
+            env_allowlist=pf.settings.connector_env_allowlist)
+        pf.attach_catalog(app.state.catalog)
         yield
         pf.stop()
         app.state.service.repo.db.dispose()
@@ -178,6 +211,17 @@ def create_app(settings: Settings | None = None,
             return error_response(413, "payload_too_large",
                                   f"request body exceeds {cfg.max_body_bytes} bytes")
         return await call_next(request)
+
+    if pf.settings.cors_allowed_origins:  # off by default; explicit origins only (no wildcard)
+        app.add_middleware(
+            CORSMiddleware, allow_origins=list(pf.settings.cors_allowed_origins),
+            allow_credentials=pf.settings.cors_allow_credentials,
+            allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+            allow_headers=["Authorization", "Content-Type", "X-API-Key", "Idempotency-Key",
+                           "X-Request-ID"],
+            expose_headers=["X-Request-ID", "X-RateLimit-Limit", "X-RateLimit-Remaining",
+                            "Retry-After"],
+            max_age=pf.settings.cors_max_age_seconds)
 
     @app.exception_handler(Exception)
     async def _unhandled(_: Request, exc: Exception) -> JSONResponse:
@@ -270,23 +314,64 @@ def create_app(settings: Settings | None = None,
     # ----------------------------------------------------------------- optimization
     @app.post("/api/optimization/start", dependencies=Auth)
     def start(body: StartRequest, svc: Svc, request: Request) -> dict[str, Any]:
-        space = demo_search_space() if body.search_space == "demo" else body.search_space
+        run_svc = svc
         try:
+            selection = body.selection()
+            saved_space = None
+            if selection is not None:
+                # registered application / dataset / search space of the caller's own tenant
+                cat = request.app.state.catalog.for_tenant(request_tenant(request))
+                target = resolve_target(cat, selection)
+                selection = selection.model_copy(update={
+                    "dataset_version": target.dataset_version if selection.dataset_id else None,
+                    "search_space_version": target.search_space_version})
+                run_svc = svc.for_target(target)
+                saved_space = target.search_space
+            space = saved_space or (demo_search_space() if body.search_space == "demo"
+                                    else body.search_space)
             spec = build_spec(
                 name=body.name, algorithm=body.algorithm, mode=body.mode,
                 objectives=body.objectives, search_space=space, max_trials=body.max_trials,
                 max_seconds=body.max_seconds, max_cost=body.max_cost, patience=body.patience,
                 seed=body.seed, top_n=body.top_n_for_validation,
                 max_consecutive_failures=body.max_consecutive_failures,
-                regression_config=body.regression_config)
-            with lock:  # synchronous: blocks until the study finishes
-                res = svc.run_optimization(spec)
+                regression_config=body.regression_config, target=selection)
+            def own(study_id: str) -> None:  # the tenant owns the study from its first moment,
+                pf.assign_owner(request, "study", study_id)  # even if the run later fails
+
+            if run_svc is svc:
+                with lock:  # synchronous: blocks until the study finishes
+                    res = svc.run_optimization(spec, on_study_created=own)
+            else:  # own adapter instance: nothing shared, no lock needed
+                res = run_svc.run_optimization(spec, on_study_created=own)
         except ValueError as e:
             raise ApiError(400, "invalid_request", str(e)) from None
-        pf.assign_owner(request, "study", res.study_id)
+        except AdapterError as e:
+            raise ApiError(502, "application_unreachable",
+                           f"the application could not be used: {e}") from None
+        finally:
+            if run_svc is not svc:
+                run_svc.close()
         out = res.model_dump(mode="json")
-        out["notice"] = (svc.world.notice if svc.simulated else "Live measurements.")
+        out["notice"] = (run_svc.world.notice if run_svc.simulated else "Live measurements.")
         return out
+
+    @app.get("/api/optimization", dependencies=Auth)
+    def list_studies(
+        svc: Svc, request: Request, status: str | None = None, algorithm: str | None = None,
+        q: Annotated[str | None, Query(max_length=200)] = None,
+        sort: Literal["created_at", "updated_at", "name", "status"] = "created_at",
+        order: Literal["asc", "desc"] = "desc",
+        limit: Annotated[int, Query(ge=1, le=200)] = 50,
+        offset: Annotated[int, Query(ge=0)] = 0,
+    ) -> dict[str, Any]:
+        """The caller's studies (own tenant only; a platform admin sees every tenant's)."""
+        principal = pf.principal(request)
+        items, total = svc.repo.list_studies_page(
+            tenant_id=None if principal.platform_admin else principal.tenant_id,
+            status=status, algorithm=algorithm, q=q, sort=sort, descending=order == "desc",
+            limit=limit, offset=offset)
+        return {"total": total, "limit": limit, "offset": offset, "items": items}
 
     @app.get("/api/optimization/{study_id}", dependencies=Auth)
     def get_optimization(study_id: str, svc: Svc) -> dict[str, Any]:

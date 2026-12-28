@@ -15,6 +15,7 @@ from ragoptima.persistence.db import Database
 from ragoptima.persistence.repository import Repository
 from ragoptima.service import OptimizationService, OptimizationSpec
 from ragoptima.synthetic.corpus import SyntheticWorld, build_world
+from ragoptima.targets import TargetSelection
 
 
 def demo_search_space() -> SearchSpace:
@@ -54,6 +55,7 @@ def build_spec(
     top_n: int = 3,
     max_consecutive_failures: int | None = None,
     regression_config: RegressionConfig | None = None,
+    target: TargetSelection | None = None,
 ) -> OptimizationSpec:
     objs = objectives if objectives is not None else preset(mode or "balanced")
     return OptimizationSpec(
@@ -62,6 +64,7 @@ def build_spec(
         budget=Budget(max_trials=max_trials, max_seconds=max_seconds, max_cost=max_cost,
                       patience=patience, max_consecutive_failures=max_consecutive_failures),
         seed=seed, top_n_for_validation=top_n, regression_config=regression_config,
+        target=target,
     )
 
 

@@ -62,6 +62,37 @@ def test_downgrade_and_reupgrade_on_postgres(pg_server):
     assert migrate.is_at_head(url)
 
 
+def test_catalog_tenancy_migration_backfills_and_scopes_names_on_postgres(pg_server):
+    """0003 is frozen DDL; 0004 adds tenant ownership to rows that already exist."""
+    pg_server.psql("CREATE DATABASE ragoptima_tenancy;")
+    url = _url(pg_server, "ragoptima_tenancy")
+    migrate.upgrade(url, "0003")
+    db = Database(url)
+    now = "2026-12-28 00:00:00+00"
+    with db.session() as ses:
+        ses.execute(text(
+            "INSERT INTO applications (id,name,type,description,spec_json,spec_hash,version,"
+            "builtin,created_at,updated_at) VALUES "
+            "('demo','demo-app','synthetic','','{}','h',1,true,:t,:t),"
+            "('a1','mine','x','','{}','h',1,false,:t,:t)"), {"t": now})
+        ses.execute(text("INSERT INTO custom_parameters (id,definition_json,created_at,updated_at)"
+                         " VALUES ('p1','{}',:t,:t)"), {"t": now})
+    migrate.upgrade(url)
+    assert migrate.schema_drift(url) == []
+    with db.session() as ses:
+        owners = dict(ses.execute(text("SELECT id, tenant_id FROM applications")).all())
+        params = dict(ses.execute(text("SELECT id, tenant_id FROM custom_parameters")).all())
+    assert owners == {"demo": "_builtin", "a1": "default"} and params == {"p1": "default"}
+    with db.session() as ses:  # the same name under another tenant is allowed now
+        ses.execute(text(
+            "INSERT INTO applications (id,tenant_id,name,type,description,spec_json,spec_hash,"
+            "version,builtin,created_at,updated_at) VALUES "
+            "('a2','globex','mine','x','','{}','h',1,false,:t,:t)"), {"t": now})
+        ses.execute(text("DELETE FROM applications WHERE id = 'a2'"))  # downgrade needs unique names
+    migrate.downgrade(url, "0003")
+    assert migrate.current_revision(url) == "0003"
+
+
 def test_claim_limits_hold_under_concurrent_claims_on_postgres(pg_url):
     from ragoptima.orchestration.jobs import JobStore
 

@@ -9,6 +9,7 @@ them. The *effective* registry (built-in + custom) feeds every validation in the
 from __future__ import annotations
 
 import threading
+import time
 from typing import Any, Literal
 
 from pydantic import ValidationError
@@ -36,7 +37,7 @@ from ragoptima.config.registry import (
 from ragoptima.persistence.catalog_repo import CatalogRepository, DuplicateNameError
 
 COSMETIC_FIELDS = {"display_name", "description", "category"}
-
+REGISTRY_CACHE_SECONDS = 5.0  # other processes may change the tenant's parameters
 
 class ParameterService:
     def __init__(self, repo: CatalogRepository, base: ConfigurationRegistry | None = None) -> None:
@@ -45,6 +46,7 @@ class ParameterService:
         self._builtin_ids = {p.id for p in self.base.parameters}
         self._builtin_constraints = {c.id for c in self.base.constraints}
         self._cached: ConfigurationRegistry | None = None
+        self._cached_at = 0.0
         self._lock = threading.Lock()
 
     # ------------------------------------------------------------------ effective registry
@@ -57,8 +59,9 @@ class ParameterService:
 
     def registry(self) -> ConfigurationRegistry:
         with self._lock:
-            if self._cached is None:
+            if self._cached is None or time.monotonic() - self._cached_at > REGISTRY_CACHE_SECONDS:
                 self._cached = self._build()
+                self._cached_at = time.monotonic()
             return self._cached
 
     def _invalidate(self) -> None:
