@@ -130,6 +130,10 @@ class BlackBoxHTTPAdapter(RAGAdapter):
         if self.spec.discovery is not None:
             self._discover()
 
+    def close(self) -> None:
+        """Release pooled connections (safe to call repeatedly)."""
+        self._http.close()
+
     def mark_connected(self) -> None:
         self._connected = True
 

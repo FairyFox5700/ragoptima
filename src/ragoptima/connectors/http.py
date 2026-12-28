@@ -11,6 +11,7 @@ slow-drip responses.
 from __future__ import annotations
 
 import json
+import threading
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -66,6 +67,23 @@ class SafeHTTPClient:
         self._resolver = resolver
         self._transport = transport
         self._clock = clock
+        self._client: httpx.Client | None = None
+        self._client_lock = threading.Lock()
+
+    def _get_client(self) -> httpx.Client:
+        """One pooled client per SafeHTTPClient (building the TLS context per request is slow).
+        Redirects/proxies/env are disabled; timeouts are passed per request."""
+        with self._client_lock:
+            if self._client is None:
+                self._client = httpx.Client(transport=self._transport, follow_redirects=False,
+                                            trust_env=False)
+            return self._client
+
+    def close(self) -> None:
+        with self._client_lock:
+            if self._client is not None:
+                self._client.close()
+                self._client = None
 
     def check(self, url: str) -> None:
         """Validate ``url`` against the egress policy without sending anything."""
@@ -132,11 +150,10 @@ class SafeHTTPClient:
                                 write=min(timeouts.read_seconds, remaining),
                                 pool=min(timeouts.connect_seconds, remaining))
         started = self._clock()
-        client = httpx.Client(transport=self._transport, follow_redirects=False, trust_env=False,
-                              timeout=timeout)
+        client = self._get_client()
         try:
             with client.stream(method, pinned_url, headers=headers, content=content,
-                               extensions={"sni_hostname": sni_host}) as resp:
+                               timeout=timeout, extensions={"sni_hostname": sni_host}) as resp:
                 status = resp.status_code
                 if 300 <= status < 400:
                     raise ConnectorError(
@@ -175,5 +192,3 @@ class SafeHTTPClient:
         except httpx.HTTPError as e:
             raise ConnectorError(f"HTTP transport error ({type(e).__name__})", "transport_error",
                                  retryable=True) from None
-        finally:
-            client.close()

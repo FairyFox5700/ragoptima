@@ -292,6 +292,9 @@ class ConfigurationRegistry:
     def get(self, param_id: str) -> ParameterDefinition:
         return self._params[param_id]
 
+    def has(self, param_id: str) -> bool:
+        return param_id in self._params
+
     def defaults(self) -> dict[str, ParamValue]:
         return {p.id: p.default for p in self._params.values()}
 

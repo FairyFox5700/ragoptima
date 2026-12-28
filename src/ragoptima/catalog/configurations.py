@@ -45,8 +45,9 @@ class ConfigurationService:
                  baseline: dict[str, Any] | None = None,
                  baseline_config_id: str | None = None) -> ConfigValidationReport:
         caps = self.capabilities_for(application_id)
+        scope = self.connectors.registry_for(application_id) if application_id else None
         return validate_configuration(self.params.registry(), values, caps,
-                                      self._baseline(baseline, baseline_config_id))
+                                      self._baseline(baseline, baseline_config_id), scope=scope)
 
     # ------------------------------------------------------------------ snapshots
     def _view(self, snap: ConfigSnapshot) -> dict[str, Any]:
@@ -69,8 +70,8 @@ class ConfigurationService:
                 parent = self.repo.get_snapshot(parent_id)
             except KeyError:
                 raise NotFoundError(f"parent configuration {parent_id!r} not found") from None
-        snap = ConfigSnapshot.create(self.params.registry(), values, description=description,
-                                     parent=parent)
+        scope = self.connectors.registry_for(application_id)
+        snap = ConfigSnapshot.create(scope, values, description=description, parent=parent)
         self.repo.save_snapshot(snap)
         self.catalog.set_configuration_meta(snap.config_id, name=name, application_id=application_id,
                                             tags=sorted(set(tags or [])))
@@ -78,8 +79,8 @@ class ConfigurationService:
         out["warnings"] = report.warnings
         out["requires_reindex_vs_parent"] = False
         if parent is not None:
-            reg = self.params.registry()
-            out["requires_reindex_vs_parent"] = reg.requires_reindex(dict(parent.values), dict(snap.values))
+            out["requires_reindex_vs_parent"] = scope.requires_reindex(dict(parent.values),
+                                                                         dict(snap.values))
         return out
 
     def derive(self, config_id: str, overrides: dict[str, Any], *, name: str | None = None,

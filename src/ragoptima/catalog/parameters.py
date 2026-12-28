@@ -120,7 +120,7 @@ class ParameterService:
         d = self._describe(reg, p)
         d["depends_on_graph"] = reg.dependency_graph().get(param_id, {})
         if d["source"] == "custom":
-            d["usage"] = self.repo.parameter_usage(param_id)
+            d["usage"] = self.repo.parameter_usage(param_id, p.default)
         return d
 
     # ------------------------------------------------------------------ write (custom only)
@@ -137,6 +137,8 @@ class ParameterService:
             raise ValidationFailedError(_msg(e), code="invalid_parameter") from None
         if p.id in self._builtin_ids:
             raise ReadOnlyError(f"{p.id!r} is a built-in parameter and cannot be redefined")
+        if p.id in {q.id for q in self.registry().parameters}:
+            raise ConflictError(f"parameter {p.id!r} already exists", code="duplicate_id")
         self._extend_or_fail([p])
         try:
             self.repo.create_custom_parameter(p.id, p.model_dump(mode="json"))
@@ -160,7 +162,7 @@ class ParameterService:
             {k: v for k, v in old.items() if k not in ("created_at", "updated_at")})
         changed = {k for k in ParameterDefinition.model_fields
                    if getattr(old_def, k) != getattr(new, k)}
-        usage = self.repo.parameter_usage(param_id)
+        usage = self.repo.parameter_usage(param_id, old_def.default)
         if changed - COSMETIC_FIELDS and usage:
             raise InUseError(
                 f"{param_id!r} is used and only display_name/description/category can change; "
@@ -181,7 +183,7 @@ class ParameterService:
         if param_id not in {p.id for p in reg.parameters}:
             raise NotFoundError(f"parameter {param_id!r} not found")
         deps = reg.dependents(param_id)
-        usage = self.repo.parameter_usage(param_id)
+        usage = self.repo.parameter_usage(param_id, reg.get(param_id).default)
         cons = [c.id for c in reg.constraints if param_id in c.requires]
         if deps or usage or cons:
             raise InUseError(f"{param_id!r} is still referenced and cannot be deleted",
@@ -202,13 +204,16 @@ class ParameterService:
     def create_constraint(self, spec: dict[str, Any]) -> dict[str, Any]:
         try:
             c = DeclarativeConstraint.model_validate(spec)
-            self.registry().extend([], [c.to_constraint()])
+            if c.id not in {x.id for x in self.registry().constraints}:
+                self.registry().extend([], [c.to_constraint()])
         except ValidationError as e:
             raise ValidationFailedError(_msg(e), code="invalid_constraint") from None
         except ValueError as e:
             raise ValidationFailedError(str(e), code="invalid_constraint") from None
         if c.id in self._builtin_constraints:
             raise ReadOnlyError(f"{c.id!r} is a built-in constraint")
+        if c.id in {x.id for x in self.registry().constraints}:
+            raise ConflictError(f"constraint {c.id!r} already exists", code="duplicate_id")
         # a new constraint must not make the all-defaults configuration invalid
         reg = self.registry().extend([], [c.to_constraint()])
         res = reg.validate(reg.defaults())

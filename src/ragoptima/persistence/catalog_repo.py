@@ -210,13 +210,16 @@ class CatalogRepository:
                 raise KeyError(param_id)
             ses.delete(r)
 
-    def parameter_usage(self, param_id: str) -> dict[str, list[str]]:
-        """Where a parameter id is referenced (snapshots, search spaces, applications)."""
+    def parameter_usage(self, param_id: str, default: Any = None) -> dict[str, list[str]]:
+        """Where a parameter id is referenced (snapshots, search spaces, applications).
+
+        Snapshots are normalized (every registry parameter is present), so a snapshot only counts
+        as *using* the parameter when it holds a value different from ``default``."""
         used: dict[str, list[str]] = {"configurations": [], "search_spaces": [], "applications": []}
         with self.db.session() as ses:
             for cid, values in ses.execute(select(ConfigSnapshotRow.config_id,
                                                   ConfigSnapshotRow.values_json)):
-                if param_id in values:
+                if param_id in values and values[param_id] != default:
                     used["configurations"].append(cid)
             for sid, d in ses.execute(select(SearchSpaceVersionRow.search_space_id,
                                              SearchSpaceVersionRow.definition_json)):

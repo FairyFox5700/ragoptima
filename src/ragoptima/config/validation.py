@@ -29,10 +29,13 @@ def validate_configuration(
     values: Mapping[str, Any],
     capabilities: Capabilities | None = None,
     baseline: Mapping[str, Any] | None = None,
+    scope: ConfigurationRegistry | None = None,
 ) -> ConfigValidationReport:
     """Validate ``values`` (a partial or full configuration) against ``registry`` and, when
     given, the connected application's declared ``capabilities``. ``baseline`` defaults to the
-    registry defaults and is what re-index/changed-parameter detection compares against."""
+    registry defaults and is what re-index/changed-parameter detection compares against.
+    ``scope`` (e.g. an application's own registry) is used for normalization, re-index and change
+    detection once the values are valid, so only parameters the application owns are reported."""
     errors: list[str] = []
     warnings: list[str] = []
     unsupported: list[str] = []
@@ -59,12 +62,17 @@ def validate_configuration(
         if e not in errors:
             errors.append(e)
 
+    registry = scope or registry
     base_values = {**registry.defaults(), **(dict(baseline) if baseline else {})}
     normalized: dict[str, Any] = {}
     inactive: list[str] = []
     reindex_params: list[str] = []
     changed: dict[str, dict[str, Any]] = {}
-    if res.valid:
+    if res.valid and not errors:
+        scoped = registry.validate(values)
+        if not scoped.valid:
+            errors.extend(e for e in scoped.errors if e not in errors)
+    if res.valid and not errors:
         normalized = dict(registry.normalize(values))
         merged = {**registry.defaults(), **values}
         for pid in (p.id for p in registry.parameters):
@@ -79,7 +87,7 @@ def validate_configuration(
             old = base_norm.get(pid)
             if old != new:
                 changed[pid] = {"from": old, "to": new}
-                if pid in {p.id for p in registry.parameters} and registry.get(pid).requires_reindex:
+                if registry.has(pid) and registry.get(pid).requires_reindex:
                     reindex_params.append(pid)
         if reindex_params:
             warnings.append("changing " + ", ".join(reindex_params)

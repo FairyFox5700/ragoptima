@@ -115,6 +115,10 @@ class BaselineService:
             res = runner.run(config, cases, cost_limit=req.max_cost)
         except AdapterError as e:
             raise ValidationFailedError(str(e), code="invalid_configuration") from None
+        finally:
+            closer = getattr(adapter, "close", None)
+            if callable(closer):
+                closer()
         if res.failed:
             raise DomainError(
                 f"baseline run failed: {res.failure_reason}", status=502, code="baseline_failed",

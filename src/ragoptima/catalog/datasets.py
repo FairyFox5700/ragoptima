@@ -60,6 +60,7 @@ from ragoptima.persistence.catalog_repo import (
     InvalidSortError,
 )
 from ragoptima.persistence.repository import Repository
+from ragoptima.synthetic.corpus import SIMULATION_NOTICE
 
 DEMO_DATASET_ID = "demo"
 MAX_CASES_PER_VERSION = 50_000
@@ -303,8 +304,17 @@ class DatasetService:
     def statistics(self, dataset_id: str, version: int | None = None) -> dict[str, Any]:
         v = self.load_version(dataset_id, version)
         meta = self._meta(dataset_id)
-        return {"dataset_id": dataset_id, "name": meta["name"], "simulated": meta["builtin"],
-                **compute_statistics(v).model_dump()}
+        out: dict[str, Any] = {
+            "dataset_id": dataset_id, "name": meta["name"], "simulated": meta["builtin"],
+            **compute_statistics(v).model_dump(),
+            "quality": {k: val for k, val in self.quality(dataset_id, v.version).items()
+                        if k in ("n_cases", "category_distribution", "issues", "n_errors", "n_warnings")}}
+        known = self.known_documents.get(dataset_id)
+        if known is not None:
+            out["n_documents"] = len(known)
+        if meta["builtin"]:
+            out["notice"] = SIMULATION_NOTICE
+        return out
 
     def quality(self, dataset_id: str, version: int | None = None, *,
                 near_threshold: float = NEAR_DUPLICATE_THRESHOLD,

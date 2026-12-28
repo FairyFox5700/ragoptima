@@ -28,6 +28,7 @@ from ragoptima.catalog.errors import (
 )
 from ragoptima.catalog.pagination import PageParams, page_of
 from ragoptima.catalog.parameters import ParameterService
+from ragoptima.config.registry import ConfigurationRegistry
 from ragoptima.config.snapshot import hash_values
 from ragoptima.connectors.blackbox import BlackBoxHTTPAdapter
 from ragoptima.connectors.http import ConnectorError
@@ -227,6 +228,14 @@ class ConnectorService:
         return {"application_id": app_id, "live": live, "capabilities": caps.model_dump(),
                 "registry_parameters": [p.id for p in getattr(adapter, "registry", self.params.registry()).parameters]}
 
+    def registry_for(self, app_id: str | None) -> ConfigurationRegistry:
+        """The parameters this application actually owns (the global registry when none given)."""
+        if app_id is None:
+            return self.params.registry()
+        adapter = self.build_adapter(app_id)
+        reg = getattr(adapter, "registry", None)
+        return reg if isinstance(reg, ConfigurationRegistry) else self.params.registry()
+
     def preview_request(self, app_id: str, query: str, config: dict[str, Any] | None) -> dict[str, Any]:
         adapter = self.build_adapter(app_id)
         if not isinstance(adapter, BlackBoxHTTPAdapter):
@@ -331,6 +340,9 @@ class ConnectorService:
                 ok = run("sample_query", sample)
             if ok:
                 details["capabilities"] = a.get_capabilities().model_dump()
+        closer = getattr(holder.get("a"), "close", None)
+        if callable(closer):
+            closer()
         result = {"application_id": app_id, "ok": ok, "steps": steps,
                   "duration_ms": round((time.perf_counter() - started_all) * 1000, 1), **details}
         if persist:
