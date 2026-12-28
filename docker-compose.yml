@@ -8,7 +8,7 @@
 #
 # Production-like stack (PostgreSQL + Redis + Celery worker + beat):
 #   cp .env.stack.example .env.stack     # then replace every CHANGE_ME
-#   docker compose --profile stack up --build -d
+#   docker compose --profile stack up --build -d postgres redis migrate stack-api worker beat
 #   docker compose --profile stack ps    # all services should report "healthy"
 #
 # Profiles

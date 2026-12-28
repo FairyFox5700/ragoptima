@@ -176,7 +176,9 @@ jobs:
           open(p, "w").write(s)
           PY
           pip install cryptography httpx
-          docker compose --profile stack up -d --wait --wait-timeout 240
+          # Name the stack services explicitly so the profile-less local `api` service is excluded.
+          docker compose --profile stack up -d --wait --wait-timeout 240 \
+            postgres redis migrate stack-api worker beat
           docker compose --profile stack ps
       - name: Smoke test through the published port
         run: |

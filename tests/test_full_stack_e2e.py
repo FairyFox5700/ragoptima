@@ -119,7 +119,7 @@ def tenant_key(topology):
 def test_readiness_reports_postgres_at_alembic_head_and_redis_broker(topology):
     body = topology["client"].get("/health/ready").json()
     assert body["checks"]["database"] == "ok" and body["checks"]["broker"] == "ok"
-    assert body["checks"]["schema"].startswith("ok (0002)")
+    assert body["checks"]["schema"].startswith("ok (0004)")
     assert body["checks"]["execution_backend"] == "celery"
 
 

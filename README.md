@@ -168,7 +168,7 @@ encrypted connection settings (`"secret_ref": "conn:NAME#KEY"`) or in the server
 
 ```bash
 # single process, no Redis:   RAGOPTIMA_EXECUTION_BACKEND=thread ragoptima serve
-# full topology:              docker compose --profile stack up   (see below)
+# full topology:              docker compose --profile stack up postgres redis migrate stack-api worker beat
 curl -X POST localhost:8000/api/jobs/optimization -H "X-API-Key: $KEY" -H 'Idempotency-Key: nightly-1' \
      -H 'content-type: application/json' -d '{"algorithm":"tpe","max_trials":50,"seed":0}'
 curl localhost:8000/api/jobs/$JOB -H "X-API-Key: $KEY"                    # status + progress
@@ -225,7 +225,7 @@ ruff check . && mypy src                           # lint + strict types (CI run
 docker compose up --build                       # local: API on 127.0.0.1:8000, SQLite, no auth
 docker compose --profile demo run --rm demo     # CLI demo
 cp .env.stack.example .env.stack                # replace every CHANGE_ME
-docker compose --profile stack up --build -d    # PostgreSQL + Redis + migrate + API + worker + beat
+docker compose --profile stack up --build -d postgres redis migrate stack-api worker beat
 ```
 
 Health checks, `depends_on` ordering (healthy databases, completed migration), a dedicated

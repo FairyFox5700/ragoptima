@@ -76,7 +76,7 @@ python scripts/local_stack.py        # migrate → serve + worker + beat → smo
 or with Docker (`.env.stack` filled in, see CONFIGURATION_GUIDE.md §3):
 
 ```bash
-docker compose --profile stack up --build -d
+docker compose --profile stack up --build -d postgres redis migrate stack-api worker beat
 docker compose --profile stack ps                       # everything "healthy"
 python scripts/smoke_stack.py --base-url http://localhost:8000 --admin-key "$BOOTSTRAP_KEY"
 ```

@@ -110,8 +110,8 @@ See the header of `docker-compose.yml` and `.env.stack.example`.
 ```bash
 docker compose up --build                                    # local profile-less `api` (SQLite, no auth, loopback only)
 cp .env.stack.example .env.stack && $EDITOR .env.stack        # replace every CHANGE_ME
-docker compose --profile stack up --build -d                  # postgres, redis, migrate, stack-api, worker, beat
-docker compose --profile stack up -d --scale worker=3         # more workers
+docker compose --profile stack up --build -d postgres redis migrate stack-api worker beat
+docker compose --profile stack up -d --scale worker=3 postgres redis migrate stack-api worker beat
 docker compose --profile demo run --rm demo                   # one-shot CLI demo
 ```
 

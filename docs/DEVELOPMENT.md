@@ -154,7 +154,7 @@ python scripts/local_stack.py          # migrate, serve, worker, beat, run scrip
 
 # 4. Docker (see section 6)
 cp .env.stack.example .env.stack       # replace every CHANGE_ME
-docker compose --profile stack up --build -d
+docker compose --profile stack up --build -d postgres redis migrate stack-api worker beat
 python scripts/smoke_stack.py --base-url http://localhost:8000 --admin-key "<bootstrap key>"
 ```
 
