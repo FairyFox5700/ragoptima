@@ -66,7 +66,8 @@ def _rebuild_custom(table: str, pk_name: str, payload: list[sa.Column]) -> None:
         tmp, _tenant_col(), sa.Column("id", sa.String(length=64), nullable=False), *payload,
         sa.PrimaryKeyConstraint("tenant_id", "id", name=pk_name))
     cols = ", ".join(c.name for c in payload)
-    op.execute(sa.text(f"INSERT INTO {tmp} (tenant_id, id, {cols}) "  # noqa: S608
+    # Identifiers come only from the module's fixed table/column allowlists.
+    op.execute(sa.text(f"INSERT INTO {tmp} (tenant_id, id, {cols}) "  # nosec B608
                        f"SELECT 'default', id, {cols} FROM {table}"))
     op.drop_table(table)
     op.rename_table(tmp, table)
@@ -113,7 +114,8 @@ def _restore_custom(table: str, payload: list[sa.Column]) -> None:  # type: igno
     op.create_table(tmp, sa.Column("id", sa.String(length=64), nullable=False), *payload,
                     sa.PrimaryKeyConstraint("id"))
     cols = ", ".join(c.name for c in payload)
-    op.execute(sa.text(f"INSERT INTO {tmp} (id, {cols}) "  # noqa: S608
+    # Identifiers come only from the module's fixed table/column allowlists.
+    op.execute(sa.text(f"INSERT INTO {tmp} (id, {cols}) "  # nosec B608
                        f"SELECT id, {cols} FROM {table} WHERE tenant_id = 'default'"))
     op.drop_table(table)
     op.rename_table(tmp, table)

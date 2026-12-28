@@ -67,7 +67,7 @@ jobs:
           load: true
           tags: ragoptima:scan
           cache-from: type=gha
-      - uses: aquasecurity/trivy-action@0.28.0
+      - uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ragoptima:scan
           severity: CRITICAL,HIGH
@@ -85,7 +85,7 @@ jobs:
       - name: Run gitleaks
         run: |
           curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz | tar -xz gitleaks
-          ./gitleaks detect --source . --redact --no-banner
+          ./gitleaks detect --source . --redact --no-banner --config .gitleaks.toml
 
   codeql:
     name: CodeQL (Python)

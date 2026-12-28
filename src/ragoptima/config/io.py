@@ -40,7 +40,8 @@ def parse_document(text: str, fmt: Format = "auto", max_bytes: int = MAX_DOCUMEN
         if fmt == "json" or (fmt == "auto" and text.lstrip().startswith(("{", "["))):
             data = json.loads(text)
         elif fmt in ("yaml", "auto"):
-            data = yaml.load(text, Loader=_NoAliasSafeLoader)  # noqa: S506 - safe loader subclass
+            # SafeLoader subclass; custom compose_node additionally rejects aliases/anchors.
+            data = yaml.load(text, Loader=_NoAliasSafeLoader)  # nosec B506
         else:
             raise DocumentFormatError(f"unsupported format {fmt!r}; use json, yaml or auto")
     except json.JSONDecodeError as e:

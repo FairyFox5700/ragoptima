@@ -144,7 +144,7 @@ def validate_grounding(report: RecommendationReport, valid_trial_ids: set[int]) 
 
 # ------------------------------------------------------------------------------ helpers
 def _rid(kind: str, *parts: Any) -> str:
-    return hashlib.sha1("|".join([kind, *map(str, parts)]).encode()).hexdigest()[:12]
+    return hashlib.sha256("|".join([kind, *map(str, parts)]).encode()).hexdigest()[:12]
 
 
 def _cap(ids: Sequence[int]) -> tuple[list[int], bool]:

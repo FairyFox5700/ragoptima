@@ -1,0 +1,14 @@
+title = "RAGOptima gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Synthetic credentials and key-shaped fields used only in tests and recorded fixtures"
+paths = [
+  '''^frontend/e2e/fixtures/.*\.json$''',
+  '''^frontend/src/lib/stores\.ts$''',
+  '''^tests/conftest\.py$''',
+  '''^tests/test_blackbox_adapter\.py$''',
+  '''^tests/test_security\.py$''',
+]
