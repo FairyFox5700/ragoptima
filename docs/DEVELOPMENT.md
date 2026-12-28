@@ -90,7 +90,7 @@ flowchart LR
 | Connectors, catalog, datasets, evaluators, search spaces | `test_connector_*.py`, `test_blackbox_adapter.py`, `test_adapters_registry_extensions.py`, `test_api_applications.py`, `test_api_configurations.py`, `test_api_datasets.py`, `test_api_evaluation.py`, `test_api_search_spaces.py`, `test_catalog_persistence.py`, `test_dataset_domain.py` | nothing (black-box tests start a local HTTP server) | minutes |
 | Analytics and recommendations | `test_analytics_*.py`, `test_recommendations.py`, `test_regression_detector.py`, `test_prompt_optimizer.py`, `test_api_analytics.py`, `test_service_analytics.py` | nothing | minutes |
 | Cross-domain RBAC + tenancy | `test_integration_all_domains.py` | nothing | ~1 min (runs two real studies) |
-| Frontend | `cd frontend && npm run verify` (201 Vitest tests); `npx playwright test` (mocked e2e) | Node >= 20.9 | ~1 min; Playwright not part of CI |
+| Frontend | `cd frontend && npm run verify` (240 Vitest tests); `npx playwright test` (mocked e2e) | Node >= 20.9 | ~1 min; Playwright not part of CI |
 
 ### Fakes and why
 

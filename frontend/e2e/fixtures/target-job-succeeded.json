@@ -1,0 +1,54 @@
+{
+ "id": "f835b9dc-ce98-4aa1-a1d6-a7b13baed860",
+ "tenant_id": "acme",
+ "kind": "optimization",
+ "status": "succeeded",
+ "display_status": "succeeded",
+ "control": "none",
+ "study_id": "449a0696-cddf-4c3a-bb23-c35b6703604d",
+ "attempt": 1,
+ "max_attempts": 3,
+ "progress": {
+  "trials_this_attempt": 3,
+  "last_trial": 2,
+  "last_state": "complete",
+  "best_score_this_attempt": 0.5288235294117647
+ },
+ "result": {
+  "study_id": "449a0696-cddf-4c3a-bb23-c35b6703604d",
+  "status": "completed",
+  "stop_reason": "max_trials",
+  "n_trials": 3,
+  "baseline_score": 0.29379411764705887,
+  "best_score": 0.5288235294117647,
+  "improvement": 0.23502941176470582,
+  "baseline_config": {
+   "chunk_size": 1000,
+   "top_k": 1
+  },
+  "winner_config": {
+   "chunk_size": 1000,
+   "top_k": 4
+  },
+  "winner_config_id": "c3364fba-dc9a-4c96-9380-b889925b5318",
+  "selected_on": "validation",
+  "total_search_cost": 0.02448,
+  "holdout_improvement": 0.23502941176470582,
+  "simulated": false
+ },
+ "error": null,
+ "idempotency_key": "tg-1",
+ "submitted_by": "key:dd30ceb9-54dc-4282-b7e0-f8095782bfee",
+ "created_at": "2026-12-28T02:40:51.990507+00:00",
+ "updated_at": "2026-12-28T02:41:02.339461+00:00",
+ "started_at": "2026-12-28T02:40:52.010505+00:00",
+ "finished_at": "2026-12-28T02:41:02.339461+00:00",
+ "heartbeat_at": "2026-12-28T02:40:59.466720+00:00",
+ "links": {
+  "self": "/api/jobs/f835b9dc-ce98-4aa1-a1d6-a7b13baed860",
+  "study": "/api/optimization/449a0696-cddf-4c3a-bb23-c35b6703604d",
+  "trials": "/api/optimization/449a0696-cddf-4c3a-bb23-c35b6703604d/trials",
+  "report": "/api/reports/449a0696-cddf-4c3a-bb23-c35b6703604d"
+ },
+ "created": true
+}

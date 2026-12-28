@@ -1,0 +1,55 @@
+{
+ "total": 2,
+ "limit": 20,
+ "offset": 0,
+ "items": [
+  {
+   "id": "449a0696-cddf-4c3a-bb23-c35b6703604d",
+   "name": "tg-job",
+   "algorithm": "random",
+   "status": "completed",
+   "stop_reason": "max_trials",
+   "simulated": false,
+   "tenant_id": "acme",
+   "created_at": "2026-12-28T02:40:52.116406",
+   "updated_at": "2026-12-28T02:41:02.331096",
+   "n_trials": 3,
+   "application_id": "c5184295-f6ae-4d76-8480-a9f799ec0436",
+   "dataset_id": "47776d60-edd5-4ed4-ad5e-b1e8056749a9",
+   "dataset_version": 1,
+   "search_space_id": "ee53579d-8d08-4381-8e68-ec55516e40c6",
+   "baseline_score": 0.29379411764705887,
+   "winner_validation_score": 0.5288235294117647,
+   "holdout_improvement": 0.23502941176470582,
+   "verdict": "directional",
+   "links": {
+    "self": "/api/optimization/449a0696-cddf-4c3a-bb23-c35b6703604d",
+    "report": "/api/reports/449a0696-cddf-4c3a-bb23-c35b6703604d"
+   }
+  },
+  {
+   "id": "d8358775-06a1-4ff9-8ecb-437ea3259946",
+   "name": "tg-sync",
+   "algorithm": "random",
+   "status": "completed",
+   "stop_reason": "max_trials",
+   "simulated": false,
+   "tenant_id": "acme",
+   "created_at": "2026-12-28T02:40:41.465994",
+   "updated_at": "2026-12-28T02:40:51.949592",
+   "n_trials": 3,
+   "application_id": "c5184295-f6ae-4d76-8480-a9f799ec0436",
+   "dataset_id": "47776d60-edd5-4ed4-ad5e-b1e8056749a9",
+   "dataset_version": 1,
+   "search_space_id": "ee53579d-8d08-4381-8e68-ec55516e40c6",
+   "baseline_score": 0.29379411764705887,
+   "winner_validation_score": 0.5288235294117647,
+   "holdout_improvement": 0.23502941176470582,
+   "verdict": "directional",
+   "links": {
+    "self": "/api/optimization/d8358775-06a1-4ff9-8ecb-437ea3259946",
+    "report": "/api/reports/d8358775-06a1-4ff9-8ecb-437ea3259946"
+   }
+  }
+ ]
+}

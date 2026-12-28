@@ -1,0 +1,6 @@
+{
+ "error": {
+  "code": "invalid_request",
+  "message": "give either an inline search_space or search_space_id, not both"
+ }
+}

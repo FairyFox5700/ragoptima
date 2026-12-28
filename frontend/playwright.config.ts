@@ -12,7 +12,7 @@ const executablePath = process.env.PW_CHROMIUM_PATH || undefined; // optional: r
 export default defineConfig({
   testDir: "./e2e",
   testMatch: /.*\.spec\.ts/,
-  testIgnore: /live\/.*/,
+  testIgnore: /live(-targets)?\/.*/,
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,

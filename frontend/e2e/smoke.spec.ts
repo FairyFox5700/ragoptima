@@ -7,7 +7,7 @@ const SCREENS: { path: string; h1: string; ready: string | RegExp }[] = [
   { path: "/applications", h1: "Applications", ready: "Registered applications" },
   { path: "/configuration", h1: "Configuration Studio", ready: "Document processing" },
   { path: "/datasets", h1: "Dataset Studio", ready: "Quality checks" },
-  { path: "/experiments/new", h1: "Experiment Builder", ready: "4 · Budget" },
+  { path: "/experiments/new", h1: "Experiment Builder", ready: "5 · Budget" },
   { path: "/live", h1: "Live Optimization", ready: "No study is running" },
   { path: `/explorer?study=${STUDY_ID}`, h1: "Experiment Explorer", ready: "Score by trial" },
   { path: `/compare?study=${STUDY_ID}`, h1: "Comparison Studio", ready: "All metrics" },

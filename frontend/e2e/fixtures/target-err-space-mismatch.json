@@ -1,0 +1,6 @@
+{
+ "error": {
+  "code": "search_space_application_mismatch",
+  "message": "search space 'ef7fd8f5-1712-42cf-abaa-9921bfcd9568' belongs to application 'a521492e-25e8-446a-bca9-1f4b27e3ff0e', not 'c5184295-f6ae-4d76-8480-a9f799ec0436'; use a search space for this application"
+ }
+}

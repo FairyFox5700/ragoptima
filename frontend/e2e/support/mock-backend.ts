@@ -101,6 +101,8 @@ export async function installMockBackend(page: Page, opts: MockOptions = {}): Pr
       return json(route, { total: filtered.length, items: limit === 1 ? filtered.slice(0, 1) : filtered });
     }
     if (path === "/api/optimization/start") {
+      const refused = catalog.targetError(body);
+      if (refused) return err(route, refused.status, refused.code, refused.message);
       state.started = true;
       await new Promise<void>((res) => {
         state.release = () => {

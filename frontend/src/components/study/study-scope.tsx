@@ -22,7 +22,7 @@ export function useStudySelection() {
   const pathname = usePathname();
   const remembered = studiesStore.use();
   const server = useStudies({ limit: 50, offset: 0 });
-  // null: this backend has no GET /api/studies (or the call failed) → fall back to remembered ids
+  // null: this backend has no studies list, GET /api/optimization (or the call failed) → fall back to remembered ids
   const listed = useMemo(() => (server.data ? [...server.data.items].sort((a, b) => b.created_at.localeCompare(a.created_at)) : null), [server.data]);
   const param = sp.get("study");
   const id = param ?? remembered[0]?.id ?? listed?.[0]?.id ?? null;

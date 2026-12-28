@@ -132,6 +132,10 @@ export function useSearchSpaces() {
   const api = useApi();
   return useQuery({ queryKey: ["search-spaces"], queryFn: ({ signal }) => api.searchSpaces({}, { signal }), });
 }
+export function useSearchSpaceVersions(id: string | null) {
+  const api = useApi();
+  return useQuery({ queryKey: ["search-space-versions", id], enabled: !!id, queryFn: ({ signal }) => api.searchSpaceVersions(id!, { signal }), staleTime: 30_000 });
+}
 export function useValidateSearchSpace() {
   const api = useApi();
   return useMutation({ mutationFn: (body: { definition: SearchSpaceCreate["definition"]; application_id?: string | null }) => api.validateSearchSpace(body) });
@@ -141,7 +145,7 @@ export function useSaveSearchSpace() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: SearchSpaceCreate) => api.createSearchSpace(body),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["search-spaces"] }),
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ["search-spaces"] }), qc.invalidateQueries({ queryKey: ["search-space-versions"] })]),
   });
 }
 export function useDeleteSearchSpace() {
@@ -149,7 +153,10 @@ export function useDeleteSearchSpace() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.deleteSearchSpace(id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["search-spaces"] }),
+    onSuccess: (_r, id) => {
+      qc.removeQueries({ queryKey: ["search-space-versions", id] });
+      return qc.invalidateQueries({ queryKey: ["search-spaces"] });
+    },
   });
 }
 
@@ -158,9 +165,14 @@ export function useDatasets() {
   const api = useApi();
   return useQuery({ queryKey: ["datasets"], queryFn: ({ signal }) => api.datasets({}, { signal }), });
 }
-export function useDatasetStatistics(id: string | null) {
+export function useDatasetStatistics(id: string | null, version?: number | null) {
   const api = useApi();
-  return useQuery({ queryKey: ["dataset-stats", id], enabled: !!id, queryFn: ({ signal }) => api.datasetStats(id!, { signal }), staleTime: 30_000 });
+  return useQuery({
+    queryKey: ["dataset-stats", id, version ?? "current"],
+    enabled: !!id,
+    queryFn: ({ signal }) => api.datasetStats(id!, { signal }, version ?? undefined),
+    staleTime: 30_000,
+  });
 }
 export function useDatasetQuality(id: string | null) {
   const api = useApi();
@@ -184,7 +196,7 @@ export function useImportDataset() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: DatasetImport) => api.importDataset(body),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["datasets"] }),
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ["datasets"] }), qc.invalidateQueries({ queryKey: ["dataset-versions"] }), qc.invalidateQueries({ queryKey: ["dataset-stats"] })]),
   });
 }
 export function useCreateDataset() {
@@ -192,7 +204,7 @@ export function useCreateDataset() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: DatasetCreate) => api.createDataset(body),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["datasets"] }),
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ["datasets"] }), qc.invalidateQueries({ queryKey: ["dataset-versions"] }), qc.invalidateQueries({ queryKey: ["dataset-stats"] })]),
   });
 }
 export function useDeleteDataset() {
@@ -200,6 +212,11 @@ export function useDeleteDataset() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.deleteDataset(id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["datasets"] }),
+    onSuccess: (_r, id) => {
+      // the deleted dataset's own queries are dropped, not refetched (a refetch would 404)
+      qc.removeQueries({ queryKey: ["dataset-versions", id] });
+      qc.removeQueries({ queryKey: ["dataset-stats", id] });
+      return qc.invalidateQueries({ queryKey: ["datasets"] });
+    },
   });
 }

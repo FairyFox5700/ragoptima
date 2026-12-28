@@ -9,9 +9,10 @@ fetched from the backend; nothing result-like is hardcoded.
 > ([CONNECTORS.md](CONNECTORS.md), [DATASETS.md](DATASETS.md)), analytics ([ANALYTICS.md](ANALYTICS.md)) and
 > job/platform ([API.md](API.md), [SECURITY.md](SECURITY.md)) endpoints. The synchronous demo flow
 > (`POST /api/optimization/start`) is unchanged. Controls whose endpoint genuinely does not exist stay rendered as
-> "Not yet supported" with a reason (see *Remaining unsupported controls*). `GET /api/studies` is a client contract
-> only until the backend sibling branch lands; the UI feature-detects it. Overview in
-> [ARCHITECTURE.md](../ARCHITECTURE.md) section 11.
+> "Not yet supported" with a reason (see *Remaining unsupported controls*). Studies and jobs can target the tenant's
+> registered application, dataset version and saved search space from the Experiment Builder (see *Registered targets*).
+> The studies list uses the documented `GET /api/optimization` (the `/api/studies` alias is a compatibility fallback).
+> Overview in [ARCHITECTURE.md](../ARCHITECTURE.md) section 11.
 
 ## Setup and commands (exact)
 
@@ -32,7 +33,9 @@ npm run audit                            # npm audit --audit-level=moderate
 npm run verify                           # lint + typecheck + test + build
 
 npm run e2e                              # isolated e2e: backend mocked at the network layer, desktop 1280 + mobile 320
-RAGOPTIMA_BIN=/path/to/ragoptima npx playwright test -c playwright.live.config.ts   # LIVE e2e against a real backend
+RAGOPTIMA_BIN=/path/to/ragoptima npx playwright test -c playwright.live.config.ts   # LIVE e2e against a real backend (demo)
+# LIVE registered-target smoke: current backend + production UI + a local fake RAG connector (2-trial studies only)
+RAGOPTIMA_BIN=/path/to/ragoptima RAGOPTIMA_SRC=/path/to/repo/src npx playwright test -c playwright.live-targets.config.ts
 ```
 
 `PW_CHROMIUM_PATH=/path/to/chrome-headless-shell` makes Playwright reuse an already-installed Chromium
@@ -44,7 +47,7 @@ RAGOPTIMA_BIN=/path/to/ragoptima npx playwright test -c playwright.live.config.t
 
 | Mode | `NEXT_PUBLIC_API_URL` | Notes |
 |---|---|---|
-| Direct | `https://api.example.com` | The browser calls the API cross-origin, so the **backend must send CORS headers** for the UI origin, allow the `X-API-Key`, `X-Tenant-ID`, `X-Request-ID` and `Idempotency-Key` request headers, and expose `Retry-After` and `X-Request-ID` (otherwise 429 hints and request ids are not readable). `ragoptima serve` has no CORS middleware (see gaps), so use this only behind a gateway that adds them. The CSP `connect-src` automatically allows this origin. |
+| Direct | `https://api.example.com` | The browser calls the API cross-origin, so set `RAGOPTIMA_CORS_ALLOWED_ORIGINS=<UI origin>` on the backend (CORS is off by default). It allows `X-API-Key`, `Idempotency-Key`, `X-Request-ID`, `Content-Type` and exposes `Retry-After`/`X-Request-ID`; the UI therefore sends no `X-Tenant-ID` in this mode. The CSP `connect-src` automatically allows this origin. |
 | Same-origin proxy (**default in `.env.example`**) | `/backend` + server env `API_PROXY_TARGET=http://127.0.0.1:8000` | Next rewrites `/backend/*` to the backend. No CORS needed; response headers pass through; CSP stays `connect-src 'self'`. Used by the live e2e. |
 
 ### API key, tenant and roles
@@ -54,8 +57,10 @@ Top bar → **API key** opens a dialog with the key (`X-API-Key`) and an optiona
 * Both live in **`sessionStorage` only** (gone when the tab closes), never in `localStorage`, never in the build. Saving or
   clearing resets every cached query so one key's data is never shown under another. A chip in the top bar shows the
   tenant label and a non-reversible short key id (never the key).
-* The **tenant is derived from the key by the backend**. The label is informational (gateways, logs) and scopes the
-  browser's remembered-studies list per tenant; the UI never relies on it for authorisation. A foreign tenant's
+* The **tenant is derived from the key by the backend**. The label is informational: it scopes the browser's
+  remembered-studies list per tenant and is sent as `X-Tenant-ID` (for gateways/logs) **only through the same-origin
+  `/backend` proxy**: the backend's CORS policy does not allow that header, so it is never sent to a direct cross-origin
+  API. The UI never relies on it for authorisation. A foreign tenant's
   resource answers `404 not found`, which the UI shows as "does not exist for your tenant".
 * Every request carries a fresh `X-Request-ID` (also shown on 401/403 errors for support).
 * **401** → "API key required" with an *Enter API key* button that opens the dialog. **403 `forbidden`** → "Permission
@@ -67,7 +72,7 @@ Top bar → **API key** opens a dialog with the key (`X-API-Key`) and an optiona
 
 | Screen | Route | Endpoints used |
 |---|---|---|
-| Overview | `/` | `GET /health`, `GET /api/datasets/demo/statistics`, `GET /api/evaluations`, `POST /api/evaluations/baseline`, `GET /api/optimization/{id}`, **`GET /api/studies?limit&offset`** (paged list; falls back to remembered ids if the route is missing) |
+| Overview | `/` | `GET /health`, `GET /api/datasets/demo/statistics`, `GET /api/evaluations`, `POST /api/evaluations/baseline`, `GET /api/optimization/{id}`, **`GET /api/optimization?limit&offset`** (paged studies list; falls back to the `/api/studies` alias, then to remembered ids) |
 | Applications | `/applications` | `GET /health`, `GET /api/application/capabilities`, `GET /api/connectors/types`, `POST /api/connectors/validate`, `GET/POST /api/applications`, `DELETE /api/applications/{id}`, `POST …/test-connection`, `GET …/capabilities[?live]`, `POST …/preview-request` |
 | Configuration Studio | `/configuration` | `GET /api/configurations/parameters` (+`?source=custom`), `POST/DELETE …/parameters`, `GET …/constraints`, `POST …/validate`, `GET/POST /api/configurations`, `POST …/{id}/versions`, `GET …/{id}/history`, `GET …/{a}/diff/{b}` |
 | Dataset Studio | `/datasets` | `GET/POST /api/datasets`, `POST /api/datasets/import`, `DELETE …/{id}`, `GET …/{id}`, `/statistics`, `/quality`, `/versions`, `/cases` |
@@ -122,13 +127,48 @@ recommendations, comparisons, analytics report), the datasets screen shows the s
 the platform layer is absent, and the studies list falls back to browser-remembered ids. Browsers log the 404 probe
 as a console message; that is the only tolerated noise and exists only on a backend without the route.
 
-### Studies list contract (`GET /api/studies`)
+### Registered targets (Experiment Builder)
 
-Client contract, awaiting the backend sibling branch: query `limit` (≤ 200) and `offset`; response
-`{total, limit, offset, items: [{id, name, algorithm, status, created_at, n_trials?, stop_reason?, simulated?}]}`, scoped
-to the caller's tenant. Validated by `StudyPage` in `schemas-platform.ts` and `e2e/fixtures/studies-list.json` (built from
-the documented contract, not recorded). The Overview shows it paged (6 per page) and the study picker offers the newest 50.
-Until the route exists the screens use the remembered-ids list, so nothing breaks.
+Card **3 · Target** (hidden behind an explanatory note in demo mode) and the search-space card choose what a study runs
+against; both *Start optimization* (`POST /api/optimization/start`) and *Run in background* (`POST /api/jobs/optimization`)
+send the same optional fields, and **only what was chosen**: `application_id`, `dataset_id` + `dataset_version`,
+`search_space_id` + `search_space_version`. Left unset, the field is omitted (never `null`) and the backend uses the
+built-in simulated application, demo dataset and search space, exactly as before.
+
+* **Application** (`GET /api/applications`, built-in demo excluded from the list because it is the default). Selecting one
+  shows its type, last connection test, and its real tunable parameters (`…/capabilities`); the custom search space is then
+  restricted to those, and the backend refuses unsupported ones before the first trial.
+* **Dataset** (`GET /api/datasets`) and **version** (`GET /api/datasets/{id}/versions`): choosing a dataset pins its
+  *current* version explicitly in the form; "Current version" leaves resolution to the backend (which still pins it).
+  `GET …/statistics?version=` is read for the chosen version and a warning is shown when train, validation or holdout has
+  no cases (the backend would refuse the study).
+* **Saved search space** (search-space card → "Saved search space (registered)"; `GET /api/search-spaces`, `…/{id}/versions`):
+  only spaces compatible with the chosen application are offered (unlinked ones, or linked to that application; the
+  built-in demo application counts as `demo`); the count of hidden ones is stated. Changing the application drops an
+  incompatible chosen space with a notice. The inline `search_space` is sent as `"demo"` in that case (the backend rejects both).
+* **Registered application ⇒ no built-in demo space.** The demo search space names every registry parameter, and the backend
+  refuses (`400 invalid search space: … not supported by this application`, recorded live) any parameter the connector does not
+  map. Choosing an application therefore switches the form to "Custom selection" (limited to the application's supported
+  parameters) with a notice, and submitting the demo space with an application is blocked client-side. Use a custom selection
+  or a saved search space.
+* **Pinning**: versions are immutable and content-hashed. A study records exactly the versions it ran on, so editing a record
+  later makes a new version and never changes a finished study; a job pins at submit time, so edits while it is queued do not
+  affect it. The form says this next to the selectors, and "Runs against: …" above the buttons summarises the request.
+* Validation before any request (`buildStartRequest`/`buildJobRequest`): a saved space must be chosen, versions are whole
+  numbers ≥ 1, a space linked to another application is refused. Backend refusals (404 unknown id/version, 422
+  `search_space_application_mismatch`, 400 id + inline space, 502 `application_unreachable`) are shown verbatim. The studies
+  list shows the application/dataset/version/saved-space ids each study ran against.
+* Endpoint missing (older backend): the card shows "Registered targets — Not yet supported" with the reason, and nothing is sent.
+
+### Studies list (`GET /api/optimization`)
+
+The documented route. Query `limit` (≤ 200) and `offset`; response `{total, limit, offset, items: [{id, name, algorithm,
+status, stop_reason, simulated, created_at, updated_at, n_trials, application_id, dataset_id, dataset_version,
+search_space_id, …}]}`, scoped to the caller's tenant. The client tries it first; if (and only if) it answers a bare
+404 it tries the compatibility alias `GET /api/studies` once and remembers that choice for the session; if neither
+exists the screens fall back to remembered ids. Validated by `StudyPage` (`schemas-platform.ts`); `studies-list.json` uses
+the recorded item shape keyed to the two recorded studies, `target-studies-list.json` is the recorded response.
+The Overview shows it paged (6 per page) and the study picker offers the newest 50.
 
 ### Demo mode
 
@@ -175,17 +215,17 @@ A background job instead exposes its `study_id` on `GET /api/jobs/{id}`.
 
 **Still true:**
 
-1. **No CORS middleware** in `ragoptima.api.app`: a direct cross-origin `NEXT_PUBLIC_API_URL` needs a gateway that adds CORS (and exposes `Retry-After`/`X-Request-ID`); the `/backend` rewrite avoids it (the `.env.example` default).
-2. **`GET /api/studies` does not exist yet in the merged backend** (`Repository.list_studies` exists but is not exposed; a sibling branch implements it). The UI already speaks the contract above and falls back to remembered ids when the route is missing.
+1. **CORS is off by default** in `ragoptima.api.app` (`RAGOPTIMA_CORS_ALLOWED_ORIGINS` enables explicit origins); without it use the `/backend` rewrite (the `.env.example` default). The CORS allow-list has no `X-Tenant-ID`, so the UI omits that header cross-origin.
+2. Studies listing for **old backends**: a backend without `GET /api/optimization` (and without the `/api/studies` alias) has no list; the UI falls back to remembered ids.
 3. **`POST /api/optimization/start` is synchronous with no progress stream**; the Live screen uses it with the polling workaround above. Background jobs (`/api/jobs/optimization`) are now wired, but a job's progress is only `trials_this_attempt` / `best_score_this_attempt`; the trial table for a job's study is read from the study endpoints as for any study.
 4. **Metric naming mismatch:** `/comparison` is keyed by per-case names (`latency_ms`, `cost`, `*_tokens`) while regressions/aggregates use `p95_latency_ms`, `cost_per_query`. The UI maps them (`REGRESSION_ALIASES`). Paired-comparison means can differ slightly from aggregate holdout means (only paired, non-null cases).
 5. `GET /api/evaluations` is oldest-first with `limit <= 200`, so study discovery reads the newest page via `offset`; the paired-comparison picker lists at most 200 evaluations of the study.
 6. Reports are JSON only (no PDF); the UI offers browser print and a JSON download of the fetched report and of the analytics report.
-7. **Optimization studies cannot target registered applications / imported datasets / saved search spaces** (backend): an application can be registered, tested and previewed, a dataset imported and a search space saved, but *Start optimization* and *Run in background* still run on the built-in simulated application, demo dataset and the form's (or built-in) search space; a saved search space is loaded **into the form**, which is then submitted inline. The UI says so where it matters; wiring study → application/dataset is backend work.
+7. A saved search space *loaded into the form* (the "Load into builder" action) is submitted inline, not by reference; to run by reference choose it under "Saved search space (registered)". Connector secrets (`env:` references) and the encrypted connection-settings store are backend concerns the UI does not manage.
 8. Recurring schedules have no endpoint (see above).
 9. Metric / evaluator catalog (`/api/metrics`, `/api/evaluators`) is not used; a static label table is.
-10. The **live e2e** (`playwright.live.config.ts`) was not re-run against the merged backend or the sibling studies-list branch; the mocked e2e uses recorded payloads from the merged backend (see fixtures README).
-11. Custom parameters are global to a deployment (backend), not per tenant; deleting one referenced by a saved configuration is a backend decision (its error is shown).
+10. The older **demo live e2e** (`playwright.live.config.ts`) was not re-run against the current backend. The **registered-target live smoke** (`playwright.live-targets.config.ts`: studies list via `GET /api/optimization`, selectors fed by the real catalog, real job and synchronous-start payloads with pinned versions, a 2-trial job run to completion against a local fake RAG) passed on desktop and 320 px against the main backend (8d92a5c). It is a manual smoke, not part of CI.
+11. Custom parameters and constraints are per tenant (backend); deleting one referenced by a saved configuration is a backend decision (its error is shown).
 
 **Contract notes:** `GET /api/configurations/parameters` is a paginated envelope (`{total, limit, offset, items}`) in the
 merged backend. `ParameterList` accepts both the old bare array and the envelope (and keeps `source`), the client requests

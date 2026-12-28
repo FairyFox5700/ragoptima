@@ -65,6 +65,14 @@ describe("contract: merged-backend payloads (recorded) parse with the Zod schema
     ["job cancelled", Job, fx.jobCancelled],
     ["job succeeded", Job, fx.jobSucceeded],
     ["studies list", StudyPage, fx.studiesList],
+    ["studies list (recorded GET /api/optimization, registered targets)", StudyPage, fx.targetStudiesList],
+    ["applications (registered)", ApplicationPage, fx.targetApplications],
+    ["datasets (registered)", DatasetPage, fx.targetDatasets],
+    ["dataset versions (2 versions)", DatasetVersions, fx.targetDatasetVersions],
+    ["search spaces (linked + unlinked)", SearchSpacePage, fx.targetSearchSpaces],
+    ["search-space versions (2 versions)", SearchSpaceVersions, fx.targetSearchSpaceVersions],
+    ["application capabilities (registered)", ApplicationCapabilities, fx.targetApplicationCapabilities],
+    ["job with registered targets", Job, fx.targetJobSucceeded],
     ["importance", ImportanceAnalysis, fx.anImportance],
     ["importance (insufficient)", ImportanceAnalysis, fx.anImportanceInsufficient],
     ["sensitivity", SensitivityAnalysis, fx.anSensitivity],
@@ -113,7 +121,7 @@ describe("api client: platform headers and errors", () => {
     tenant = "acme";
     await api.studies({ limit: 6, offset: 12 });
     await api.studies();
-    expect((f.mock.calls[0] as unknown as [string])[0]).toBe("http://api.test/api/studies?limit=6&offset=12");
+    expect((f.mock.calls[0] as unknown as [string])[0]).toBe("http://api.test/api/optimization?limit=6&offset=12");
     expect(headersOf(f)["X-Tenant-ID"]).toBe("acme");
     expect(headersOf(f)["X-Request-ID"]).toMatch(/\S{8,}/);
     expect(headersOf(f, 0)["X-Request-ID"]).not.toBe(headersOf(f, 1)["X-Request-ID"]);
@@ -168,6 +176,60 @@ describe("api client: platform headers and errors", () => {
     );
     const err = (await mk(f).importDataset({ name: "x", format: "csv", content: "q" } as never).catch((e) => e)) as ApiError;
     expect(err.problems.join(" ")).toMatch(/row 3/);
+  });
+
+  it("lists studies from the documented GET /api/optimization and keeps using it", async () => {
+    const f = vi.fn(async () => json(fx.targetStudiesList));
+    const api = mk(f);
+    const page = await api.studies({ limit: 20 });
+    await api.studies({ limit: 20 });
+    expect(f.mock.calls.map((c) => (c as unknown as [string])[0])).toEqual(["http://api.test/api/optimization?limit=20", "http://api.test/api/optimization?limit=20"]);
+    expect(page.items[0]).toMatchObject({ application_id: expect.any(String), dataset_version: 1 });
+  });
+
+  it("falls back to the /api/studies alias once when the documented route is missing, and remembers it", async () => {
+    const notFound = () => json({ error: { code: "not_found", message: "Not Found" } }, 404);
+    const f = vi.fn(async (url: string) => (url.includes("/api/optimization") ? notFound() : json(fx.studiesList)));
+    const api = mk(f as unknown as ReturnType<typeof vi.fn>);
+    await api.studies();
+    await api.studies();
+    expect(f.mock.calls.map((c) => c[0])).toEqual(["http://api.test/api/optimization", "http://api.test/api/studies", "http://api.test/api/studies"]);
+  });
+
+  it("reports a missing endpoint (the original 404) when neither route exists, and other errors as they are", async () => {
+    const notFound = () => json({ error: { code: "not_found", message: "Not Found" } }, 404);
+    const none = mk(vi.fn(async () => notFound()));
+    expect(isMissingEndpoint(await none.studies().catch((e) => e))).toBe(true);
+    const denied = vi.fn(async () => json({ error: { code: "unauthorized", message: "missing or invalid X-API-Key" } }, 401));
+    const err = (await mk(denied).studies().catch((e) => e)) as ApiError;
+    expect(err.isUnauthorized).toBe(true);
+    expect(denied).toHaveBeenCalledTimes(1); // a real answer is never retried on the alias
+  });
+
+  it("sends registered-target ids in a background job and a synchronous start, as plain JSON", async () => {
+    const f = vi.fn(async () => json(fx.targetJobSucceeded, 202));
+    const body = { name: "t", algorithm: "random", mode: "quality_first", objectives: null, search_space: "demo", max_trials: 3, max_seconds: null, max_cost: null, patience: null, seed: 1, top_n_for_validation: 3, application_id: "a", dataset_id: "d", dataset_version: 2, search_space_id: "s", search_space_version: 1 };
+    await mk(f).submitJob(body as never, "k-1");
+    const [, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toEqual(body);
+    const g = vi.fn(async () => json(fx.targetStart));
+    await mk(g).startOptimization(body as never);
+    expect(JSON.parse((g.mock.calls[0] as unknown as [string, RequestInit])[1].body as string)).toEqual(body);
+  });
+
+  it("asks for a dataset's statistics at a pinned version", async () => {
+    const f = vi.fn(async () => json(fx.datasetStatistics));
+    await mk(f).datasetStats("ds/1", undefined, 2);
+    expect((f.mock.calls[0] as unknown as [string])[0]).toBe("http://api.test/api/datasets/ds%2F1/statistics?version=2");
+  });
+
+  it("recorded refusals keep their code and message", async () => {
+    for (const rec of [fx.targetErrSpaceMismatch, fx.targetErrBoth, fx.targetErrUnknownDataset, fx.targetErrVersionNeedsId, fx.targetErrUnknownDatasetVersion]) {
+      const f = vi.fn(async () => json(rec, 422));
+      const err = (await mk(f).startOptimization({} as never).catch((e) => e)) as ApiError;
+      expect(err.code).toBe(rec.error.code);
+      expect(err.message).toBe(rec.error.message);
+    }
   });
 
   it("rejects a contract-drifted answer instead of rendering it", async () => {

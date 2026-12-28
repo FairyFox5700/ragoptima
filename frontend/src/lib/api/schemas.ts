@@ -207,8 +207,23 @@ function requestSchema(maxTrials: number, maxSeconds: number) {
       patience: z.number().int().min(1).nullable(),
       seed: z.number().int(),
       top_n_for_validation: z.number().int().min(1).max(10),
+      // Optional registered targets of the caller's tenant. Omitted (never null) = the built-in simulated demo.
+      application_id: z.string().min(1).max(64).optional(),
+      dataset_id: z.string().min(1).max(64).optional(),
+      dataset_version: z.number().int().min(1).optional(),
+      search_space_id: z.string().min(1).max(64).optional(),
+      search_space_version: z.number().int().min(1).optional(),
     })
     .superRefine((v, ctx) => {
+    if (v.dataset_version !== undefined && v.dataset_id === undefined) {
+      ctx.addIssue({ code: "custom", path: ["dataset_version"], message: "A dataset version needs a dataset." });
+    }
+    if (v.search_space_version !== undefined && v.search_space_id === undefined) {
+      ctx.addIssue({ code: "custom", path: ["search_space_version"], message: "A search-space version needs a saved search space." });
+    }
+    if (v.search_space_id !== undefined && v.search_space !== "demo") {
+      ctx.addIssue({ code: "custom", path: ["search_space_id"], message: "Give either an inline search space or a saved one, not both." });
+    }
     if (v.max_trials === null && v.max_seconds === null && v.max_cost === null) {
       ctx.addIssue({ code: "custom", path: ["max_trials"], message: "Set at least one hard budget: trials, seconds or cost." });
     }

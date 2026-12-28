@@ -9,9 +9,23 @@
    "algorithm": "tpe",
    "status": "completed",
    "stop_reason": "max_trials",
-   "simulated": true,
+   "simulated": false,
+   "tenant_id": "acme",
    "created_at": "2026-12-27T23:26:55.294927",
-   "n_trials": 6
+   "updated_at": "2026-12-27T23:26:55.294927",
+   "n_trials": 6,
+   "application_id": "c5184295-f6ae-4d76-8480-a9f799ec0436",
+   "dataset_id": "47776d60-edd5-4ed4-ad5e-b1e8056749a9",
+   "dataset_version": 1,
+   "search_space_id": "ee53579d-8d08-4381-8e68-ec55516e40c6",
+   "baseline_score": 0.29379411764705887,
+   "winner_validation_score": 0.5288235294117647,
+   "holdout_improvement": 0.23502941176470582,
+   "verdict": "directional",
+   "links": {
+    "self": "/api/optimization/a8b7f47a-92e5-42dc-96e1-140f4cf7adbd",
+    "report": "/api/reports/a8b7f47a-92e5-42dc-96e1-140f4cf7adbd"
+   }
   },
   {
    "id": "e9e2ab6b-38b4-486a-9d15-51acae0158c1",
@@ -20,8 +34,22 @@
    "status": "completed",
    "stop_reason": "max_trials",
    "simulated": true,
+   "tenant_id": "acme",
    "created_at": "2026-12-27T23:27:21.372680",
-   "n_trials": 8
+   "updated_at": "2026-12-27T23:27:21.372680",
+   "n_trials": 8,
+   "application_id": null,
+   "dataset_id": null,
+   "dataset_version": null,
+   "search_space_id": null,
+   "baseline_score": 0.29379411764705887,
+   "winner_validation_score": 0.5288235294117647,
+   "holdout_improvement": 0.23502941176470582,
+   "verdict": "directional",
+   "links": {
+    "self": "/api/optimization/e9e2ab6b-38b4-486a-9d15-51acae0158c1",
+    "report": "/api/reports/e9e2ab6b-38b4-486a-9d15-51acae0158c1"
+   }
   }
  ]
 }

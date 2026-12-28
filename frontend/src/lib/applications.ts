@@ -1,4 +1,13 @@
 import type { ConfigValues } from "@/lib/api/schemas";
+import type { ApplicationRecord } from "@/lib/api/schemas-catalog";
+import { fmtDate } from "@/lib/format";
+
+/** Outcome of the most recent connection test of an application, as a badge. */
+export function lastTest(app: Pick<ApplicationRecord, "last_test" | "last_test_at">): { label: string; variant: "success" | "destructive" | "neutral" } {
+  if (!app.last_test_at) return { label: "never tested", variant: "neutral" };
+  const ok = typeof app.last_test === "object" && app.last_test !== null && (app.last_test as { ok?: unknown }).ok === true;
+  return { label: `${ok ? "last test ok" : "last test failed"} · ${fmtDate(app.last_test_at)}`, variant: ok ? "success" : "destructive" };
+}
 
 /**
  * Starter definition for a black-box HTTP application (docs/CONNECTORS.md). Credentials are `env:NAME`

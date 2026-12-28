@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fx } from "@/test/fixtures";
-import { ParameterList } from "@/lib/api/schemas";
-import { buildStartRequest, initialForm, type BuilderForm } from "./builder";
+import { JobRequest, ParameterList, StartRequest } from "@/lib/api/schemas";
+import { buildJobRequest, buildStartRequest, emptyTarget, formFromSearchSpace, initialForm, type BuilderForm, type TargetForm } from "./builder";
 
 const params = ParameterList.parse(fx.parameters);
 const supported = fx.capabilities.supported_parameters;
@@ -65,5 +65,96 @@ describe("buildStartRequest", () => {
   it("rejects parameters the application does not support", () => {
     const r = buildStartRequest({ ...initialForm, searchSpace: "custom", params: { top_k: { enabled: true, min: "", max: "", choices: [] } } }, params, ["chunk_size"]);
     expect(r.ok).toBe(false);
+  });
+});
+
+describe("registered targets in the request", () => {
+  const target = (t: Partial<TargetForm>): TargetForm => ({ ...emptyTarget, ...t });
+  const TARGET_KEYS = ["application_id", "dataset_id", "dataset_version", "search_space_id", "search_space_version"];
+
+  it("omits every target field by default (demo defaults preserved, never null)", () => {
+    for (const r of [build({}), buildJobRequest(initialForm, params, supported)]) {
+      expect(r.ok).toBe(true);
+      if (r.ok) for (const k of TARGET_KEYS) expect(Object.keys(r.request)).not.toContain(k);
+    }
+  });
+
+  it("sends only what was chosen: application and dataset with its pinned version (+ a custom space the application supports)", () => {
+    const f = { ...initialForm, searchSpace: "custom" as const, params: { top_k: { enabled: true, min: "2", max: "6", choices: [] } }, target: target({ applicationId: "app-1", datasetId: "ds-1", datasetVersion: "2" }) };
+    for (const r of [buildStartRequest(f, params, supported), buildJobRequest(f, params, supported)]) {
+      expect(r.ok).toBe(true);
+      if (r.ok) {
+        expect(r.request).toMatchObject({ application_id: "app-1", dataset_id: "ds-1", dataset_version: 2, search_space: { parameters: { top_k: { minimum: 2, maximum: 6 } } } });
+        expect(Object.keys(r.request)).not.toContain("search_space_id");
+      }
+    }
+  });
+
+  it("refuses the built-in demo search space together with a registered application (the backend would 400)", () => {
+    const r = build({ target: target({ applicationId: "app-1" }) });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors.search_space).toMatch(/built-in demo search space/);
+    // a registered dataset alone keeps the demo application and so the demo space
+    expect(build({ target: target({ datasetId: "ds-1", datasetVersion: "1" }) }).ok).toBe(true);
+  });
+
+  it("a blank version leaves resolution to the backend (id only)", () => {
+    const r = build({ target: target({ datasetId: "ds-1", datasetVersion: "" }) });
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.request.dataset_id).toBe("ds-1");
+      expect(Object.keys(r.request)).not.toContain("dataset_version");
+    }
+  });
+
+  it("a saved search space replaces the inline one and is pinned", () => {
+    const f = { ...initialForm, searchSpace: "saved" as const, target: target({ applicationId: "app-1", searchSpaceId: "sp-1", searchSpaceVersion: "3", searchSpaceApplicationId: "app-1" }) };
+    for (const r of [buildStartRequest(f, params, supported), buildJobRequest(f, params, supported)]) {
+      expect(r.ok).toBe(true);
+      if (r.ok) expect(r.request).toMatchObject({ search_space: "demo", search_space_id: "sp-1", search_space_version: 3, application_id: "app-1" });
+    }
+  });
+
+  it("an unlinked saved search space fits any application, including the demo", () => {
+    const r = build({ searchSpace: "saved", target: target({ searchSpaceId: "sp-1", searchSpaceVersion: "1", searchSpaceApplicationId: null }) });
+    expect(r.ok).toBe(true);
+  });
+
+  it("refuses a saved search space linked to another application, before any request", () => {
+    const r = build({ searchSpace: "saved", target: target({ applicationId: "app-1", searchSpaceId: "sp-1", searchSpaceVersion: "1", searchSpaceApplicationId: "app-2" }) });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors.search_space_id).toMatch(/linked to another application/);
+    // linked to the built-in demo application, used with a registered one
+    const demoLinked = build({ searchSpace: "saved", target: target({ applicationId: "app-1", searchSpaceId: "sp-1", searchSpaceApplicationId: "demo" }) });
+    expect(demoLinked.ok).toBe(false);
+    // linked to the demo application and no application chosen = the demo: fine
+    const ok = build({ searchSpace: "saved", target: target({ searchSpaceId: "sp-1", searchSpaceApplicationId: "demo" }) });
+    expect(ok.ok).toBe(true);
+  });
+
+  it("requires a saved search space to be chosen, and whole-number versions", () => {
+    const none = build({ searchSpace: "saved" });
+    expect(none.ok).toBe(false);
+    if (!none.ok) expect(none.errors.search_space_id).toMatch(/Choose a saved search space/);
+    const bad = build({ target: target({ datasetId: "ds-1", datasetVersion: "1.5" }) });
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) expect(bad.errors.dataset_version).toMatch(/whole number/);
+    const zero = build({ searchSpace: "saved", target: target({ searchSpaceId: "sp-1", searchSpaceVersion: "0" }) });
+    expect(zero.ok).toBe(false);
+  });
+
+  it("an inline custom space and a saved id are mutually exclusive in the schema (as in the backend)", () => {
+    const base = { name: "x", algorithm: "tpe", mode: "quality_first", objectives: null, max_trials: 5, max_seconds: null, max_cost: null, patience: null, seed: 0, top_n_for_validation: 3 };
+    expect(StartRequest.safeParse({ ...base, search_space: { parameters: { top_k: null } }, search_space_id: "sp" }).success).toBe(false);
+    expect(JobRequest.safeParse({ ...base, search_space: "demo", search_space_version: 2 }).success).toBe(false);
+    expect(JobRequest.safeParse({ ...base, search_space: "demo", dataset_version: 2 }).success).toBe(false);
+    expect(StartRequest.safeParse({ ...base, search_space: "demo", dataset_id: "d", dataset_version: 2 }).success).toBe(true);
+  });
+
+  it("loading a saved search space into the custom editor drops the by-reference selection", () => {
+    const f = { ...initialForm, searchSpace: "saved" as const, target: target({ applicationId: "app-1", searchSpaceId: "sp-1", searchSpaceVersion: "2", searchSpaceApplicationId: "app-1" }) };
+    const out = formFromSearchSpace(f, { parameters: { top_k: { minimum: 2, maximum: 6 } }, grid_points: 3 } as never, params);
+    expect(out.searchSpace).toBe("custom");
+    expect(out.target).toMatchObject({ applicationId: "app-1", searchSpaceId: "", searchSpaceVersion: "", searchSpaceApplicationId: null });
   });
 });

@@ -20,9 +20,9 @@ import {
 } from "@/lib/api/hooks-catalog";
 import { useCapabilities, useHealth, useParameters } from "@/lib/api/hooks";
 import type { ApplicationRecord, ConnectorType } from "@/lib/api/schemas-catalog";
-import { inlineSecretPaths, parseConfigJson, parseSpecJson, templateFor } from "@/lib/applications";
+import { inlineSecretPaths, lastTest, parseConfigJson, parseSpecJson, templateFor } from "@/lib/applications";
 import { API_URL } from "@/lib/config";
-import { fmtDate, fmtNumber } from "@/lib/format";
+import { fmtNumber } from "@/lib/format";
 
 function BadgeList({ items, empty, variant = "neutral" }: { items: readonly string[]; empty: string; variant?: "neutral" | "primary" | "warning" }) {
   if (items.length === 0) return <p className="text-sm text-muted-foreground">{empty}</p>;
@@ -37,12 +37,6 @@ function BadgeList({ items, empty, variant = "neutral" }: { items: readonly stri
       ))}
     </ul>
   );
-}
-
-function lastTest(app: ApplicationRecord): { label: string; variant: "success" | "destructive" | "neutral" } {
-  if (!app.last_test_at) return { label: "never tested", variant: "neutral" };
-  const ok = typeof app.last_test === "object" && app.last_test !== null && (app.last_test as { ok?: unknown }).ok === true;
-  return { label: `${ok ? "last test ok" : "last test failed"} · ${fmtDate(app.last_test_at)}`, variant: ok ? "success" : "destructive" };
 }
 
 // ----------------------------------------------------------------------------- selected application
