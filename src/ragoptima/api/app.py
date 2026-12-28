@@ -356,6 +356,7 @@ def create_app(settings: Settings | None = None,
         out["notice"] = (run_svc.world.notice if run_svc.simulated else "Live measurements.")
         return out
 
+    @app.get("/api/studies", dependencies=Auth, include_in_schema=False)
     @app.get("/api/optimization", dependencies=Auth)
     def list_studies(
         svc: Svc, request: Request, status: str | None = None, algorithm: str | None = None,
