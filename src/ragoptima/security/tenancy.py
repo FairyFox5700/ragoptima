@@ -17,7 +17,7 @@ from typing import Any
 from sqlalchemy.exc import IntegrityError
 
 from ragoptima.persistence.db import Database
-from ragoptima.persistence.models import EvaluationRow
+from ragoptima.persistence.models import AnalysisRow, ComparisonRow, EvaluationRow
 from ragoptima.persistence.platform_models import DEFAULT_TENANT, JobRow, ResourceOwnerRow
 from ragoptima.security.auth import AuthError, Principal
 
@@ -41,6 +41,18 @@ class TenantGuard:
             if resource_type == "job":
                 job = ses.get(JobRow, resource_id)
                 return job.tenant_id if job else None
+            if resource_type in ("analysis", "comparison"):
+                # derived resources: owned by the study they were computed for (comparisons
+                # of study-less evaluations fall back to the baseline evaluation's owner)
+                arow = (ses.get(AnalysisRow, resource_id) if resource_type == "analysis"
+                        else ses.get(ComparisonRow, resource_id))
+                if arow is None:
+                    return None
+                if arow.study_id is not None:
+                    resource_type, resource_id = "study", arow.study_id
+                else:
+                    assert isinstance(arow, ComparisonRow)
+                    resource_type, resource_id = "evaluation", arow.baseline_evaluation_id
             if resource_type == "evaluation":
                 direct = ses.get(ResourceOwnerRow, ("evaluation", resource_id))
                 if direct is not None:
@@ -59,7 +71,8 @@ class TenantGuard:
         if principal.platform_admin:
             return
         for pname, rtype in (("study_id", "study"), ("evaluation_id", "evaluation"),
-                             ("job_id", "job")):
+                             ("job_id", "job"), ("analysis_id", "analysis"),
+                             ("comparison_id", "comparison")):
             rid = params.get(pname)
             if rid is None:
                 continue

@@ -427,7 +427,9 @@ def create_app(settings: Settings | None = None,
 
     # ----------------------------------------------------------------- experiment comparisons
     @app.post("/api/comparisons", dependencies=Auth)
-    def create_comparison(body: CompareRequest, svc: Svc) -> dict[str, Any]:
+    def create_comparison(body: CompareRequest, svc: Svc, request: Request) -> dict[str, Any]:
+        pf.require_evaluations(request, body.baseline_evaluation_id,
+                               body.candidate_evaluation_id)
         try:
             return svc.compare_evaluations(
                 body.baseline_evaluation_id, body.candidate_evaluation_id, seed=body.seed,
@@ -439,10 +441,10 @@ def create_app(settings: Settings | None = None,
             raise ApiError(400, "invalid_request", str(e)) from None
 
     @app.get("/api/comparisons", dependencies=Auth)
-    def list_comparisons(svc: Svc, study_id: str | None = None,
+    def list_comparisons(svc: Svc, request: Request, study_id: str | None = None,
                          limit: Annotated[int, Query(ge=1, le=200)] = 50,
                          offset: Annotated[int, Query(ge=0)] = 0) -> dict[str, Any]:
-        items = svc.analytics.list_comparisons(study_id)
+        items = pf.visible_comparisons(request, svc.analytics.list_comparisons(study_id))
         return {"total": len(items), "items": items[offset:offset + limit]}
 
     @app.get("/api/comparisons/{comparison_id}", dependencies=Auth)

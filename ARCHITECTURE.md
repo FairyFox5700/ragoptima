@@ -1,56 +1,71 @@
-# RAGOptima architecture (milestone 1: backend tracer bullet)
+# RAGOptima architecture (all merged phases)
 
 Status legend: **[done]** implemented and tested · **[stub]** interface only · **[todo]** not built.
-Everything below the "Not built" section is explicitly absent; nothing is faked.
+Section 12 lists what is explicitly absent; nothing is faked. The repository integrates four
+formerly independent tracks - connectors/catalog (section 9.1), optimization intelligence and
+analytics (9.2), the platform (section 10) and the frontend (section 11) - on top of the
+optimization core (sections 1-8). Per-area detail lives in [docs/CONNECTORS.md](docs/CONNECTORS.md),
+[docs/DATASETS.md](docs/DATASETS.md), [docs/ANALYTICS.md](docs/ANALYTICS.md),
+[docs/FRONTEND.md](docs/FRONTEND.md), [docs/SECURITY.md](docs/SECURITY.md) and
+[docs/API.md](docs/API.md).
 
-## 1. What this milestone proves
+## 1. What the optimization core proves
 
 Given a RAG application (behind a `RAGAdapter`), an evaluation dataset and a search space,
 RAGOptima runs real experiments, learns from them (Optuna TPE / NSGA-II), and finds a
 configuration that beats the baseline, then validates it once on an untouched holdout set.
-The only application shipped is a **deterministic simulated legal RAG** - every number it
-produces (retrieval, "LLM" answers, latency, cost) is simulated and labelled as such. No
-paid API is used anywhere.
+The only application an optimization study runs against is a **deterministic simulated legal
+RAG** - every number it produces (retrieval, "LLM" answers, latency, cost) is simulated and
+labelled as such. Other applications (black-box HTTP, LangChain, LlamaIndex) can be registered,
+tested and baselined (section 9.1) but are not yet selectable as the target of a study. No paid
+API is used anywhere.
 
 ## 2. Component map
 
 ```mermaid
 flowchart TD
+    UI["Next.js frontend<br/>(11 screens)"] -->|HTTP, /backend proxy| API
     CLI["CLI<br/>(ragoptima)"]
-    API["FastAPI<br/>(ragoptima.api.app)"]
+    API["FastAPI<br/>(ragoptima.api.app + routers)"]
+    PLAT["Platform guard<br/>auth · RBAC · tenancy · jobs · audit"]
     SVC["OptimizationService<br/>(ragoptima.service)"]
+    CAT["Catalog services<br/>applications · configurations · search spaces · datasets · baselines"]
+    ANA["Analytics<br/>importance · sensitivity · recommendations · comparisons"]
 
     CLI --> SVC
-    API --> SVC
+    API --> PLAT --> SVC
+    API --> CAT
+    API --> ANA
 
     SVC -->|baseline / trials| Runner["ExperimentRunner<br/>retries, cost cap"]
     SVC -->|search| Engine["OptimizationEngine (interface)<br/>Random · Grid · TPE · NSGA-II"]
-    SVC -->|validation / holdout / report / export| Analytics["Analytics<br/>comparison · regressions · verdict · pareto"]
+    SVC -->|validation / holdout / report / export| Verdict["comparison · regressions · verdict · pareto"]
+    ANA -->|train-partition trials only| Persistence
 
     Runner --> Adapter["RAGAdapter<br/>(interface)"]
-    Engine --> OptStore[("Optuna storage<br/>(SQLite)")]
+    Engine --> OptStore[("Optuna storage<br/>(SQLite / PostgreSQL)")]
     Engine --> Budget["BudgetTracker<br/>(hard stops)"]
     Engine --> Objectives["ObjectiveSet<br/>normalization, constraints, 3 presets"]
     Engine --> SearchSpace["SearchSpace<br/>(over ConfigurationRegistry)"]
 
     Adapter --> Synthetic["SyntheticRAGAdapter"]
-    Adapter -.-> Future["[todo] black-box HTTP ·<br/>LangChain · LlamaIndex adapters"]
+    Adapter --> BB["BlackBoxHttpAdapter<br/>SSRF-guarded HTTP connector"]
+    Adapter --> Ext["LangChain · LlamaIndex adapters<br/>(optional extras)"]
+    CAT --> BB
     Synthetic --> Pipeline["synthetic.pipeline<br/>chunking · BM25 · pseudo-dense · rerank · rule-based generator"]
 
     subgraph Supporting["Supporting modules"]
-        Evaluators["EvaluatorRegistry<br/>retrieval · answer · hallucination · citation · cost · latency"]
+        Evaluators["EvaluatorRegistry + metadata<br/>retrieval · answer · hallucination · citation · cost · latency"]
         Registry["ConfigurationRegistry + ConfigSnapshot<br/>immutable, hashed, JSON/YAML"]
-        Dataset["Dataset model<br/>TestCase · DatasetVersion (content-hashed) · PartitionedDataset"]
-        Persistence[("Persistence<br/>SQLAlchemy 2 models + Repository<br/>SQLite local → PostgreSQL target")]
+        Dataset["Dataset model<br/>TestCase · DatasetVersion (content-hashed) · partitions · leakage checks"]
+        Persistence[("Persistence<br/>SQLAlchemy 2 models + repositories<br/>SQLite · PostgreSQL · Alembic 0001-0003")]
     end
 
     Runner --> Evaluators
     SearchSpace --> Registry
     SVC --> Dataset
     SVC --> Persistence
-
-    classDef todo fill:#f5f5f5,stroke:#999,stroke-dasharray: 4 3,color:#777;
-    class Future todo;
+    CAT --> Persistence
 ```
 
 ### Package layout (`src/ragoptima/`)
@@ -63,19 +78,26 @@ flowchart TD
 | `config/registry.py` | Dynamic `ParameterDefinition`s, validation, cross-parameter constraints, dependency normalisation, re-index detection | done (13 params) |
 | `config/snapshot.py` | Frozen `ConfigSnapshot` (id, version, values, sha256, parent, description), JSON/YAML | done |
 | `datasets/model.py` | `TestCase`, `DatasetVersion`, partition isolation, `quality_report` | done |
+| `datasets/formats.py`, `partition.py`, `leakage.py`, `analysis.py` | CSV/JSON/JSONL import-export (formula-injection safe), stratified/seeded partitioning, exact/near-duplicate/group leakage checks, statistics and quality reports | done |
+| `connectors/` (`spec`, `paths`, `ssrf`, `http`, `blackbox`, `secrets`) | Declarative black-box HTTP connector definition, restricted path language, egress policy / SSRF-guarded client, `env:NAME` secret references | done |
+| `adapters/registry.py`, `adapters/extensions/` | Adapter factory registry, optional LangChain / LlamaIndex adapters (operator-registered factories) | done (extras not live-tested) |
+| `catalog/` | Services for applications, configurations (versioned, diffable), custom parameters/constraints, search spaces, datasets, baselines; catalog audit events | done |
 | `evaluation/metrics.py` | Pure metric functions (Recall/Precision@K, MRR, NDCG, hit rate, context precision/recall, percentiles) | done |
-| `evaluation/evaluators.py` | Versioned evaluators + registry, claim-level hallucination, citation, cost, latency, `METRIC_CATALOG` | done |
+| `evaluation/evaluators.py`, `metadata.py` | Versioned evaluators + registry, claim-level hallucination, citation, cost, latency, `METRIC_CATALOG`, evaluator/metric metadata for the catalog API | done |
 | `evaluation/aggregate.py` | Means, P50/P95/P99, cost per (successful) answer, sample sizes | done |
 | `experiments/runner.py` | Run one config over cases: retries, partial failure, per-run cost cap | done |
 | `optimization/budget.py` | `Budget` (needs a hard limit), `BudgetTracker`, stop reasons | done |
 | `optimization/objectives.py` | Objectives, min-max normalisation, constraints, `quality_first / cost_efficiency / balanced` | done |
-| `optimization/search_space.py` | Ranges/choices over the registry, grid enumeration + explosion guard | done |
-| `optimization/engine.py` | `OptimizationEngine` interface; `OptunaEngine` (random, TPE, NSGA-II), `GridEngine` | done |
-| `analytics/pareto.py`, `comparison.py`, `verdict.py` | Pareto front, paired bootstrap CIs, regression detection, honest verdict | done |
-| `service.py` | Orchestration: baseline -> loop -> validation -> single holdout -> report -> gated export | done |
-| `persistence/` | SQLAlchemy models, `Database`, `Repository`, immutability guards | done (SQLite) |
-| `api/app.py` | FastAPI app, structured errors, optional API key | done (subset) |
-| `cli.py`, `demo.py` | `ragoptima demo / serve / params / algorithms`, shared demo wiring | done |
+| `optimization/search_space.py`, `search_space_analysis.py` | Ranges/choices over the registry, grid enumeration + explosion guard, search-space analysis | done |
+| `optimization/engine.py` | `OptimizationEngine` interface; `OptunaEngine` (random, TPE, NSGA-II), `GridEngine`; strict trial-state semantics, circuit breaker, resumable | done |
+| `optimization/prompt_optimizer.py` | Prompt-optimizer seam (`versioned_selector`; DSPy is an optional seam only) | done (seam) |
+| `analytics/pareto.py`, `comparison.py`, `verdict.py`, `regression.py` | Pareto front, paired bootstrap CIs, configurable regression detector, honest verdict | done |
+| `analytics/importance.py`, `sensitivity.py`, `correlation.py`, `interactions.py`, `tradeoffs.py`, `recommendations.py`, `study_analytics.py`, `trial_table.py` | Train-only parameter importance, sensitivity, correlations, interactions, trade-off explanations, grounded recommendations, stored results | done |
+| `service.py` | Orchestration: baseline -> loop -> validation -> single holdout -> report -> gated export; resume; analytics facade | done |
+| `persistence/` | SQLAlchemy models (core, platform, catalog), `Database`, repositories, immutability guards, Alembic migrations 0001-0003 | done (SQLite + PostgreSQL 16) |
+| `api/app.py`, `api/routers/` | FastAPI app, structured errors, legacy API key; routers for applications/connectors, configurations, search spaces, datasets, evaluators/baselines | done |
+| `api/platform.py`, `orchestration/`, `security/`, `observability/` | See section 10 | done |
+| `cli.py`, `cli_platform.py`, `demo.py` | `ragoptima demo / serve / params / algorithms / db / keys / secrets / worker / beat / jobs / retention` | done |
 
 ## 3. Key design decisions
 
@@ -183,18 +205,23 @@ ids and confidence) plus fabricated-citation and answered-an-unanswerable checks
 lexical heuristic, **not** an LLM judge. Cost uses a configurable `PricingTable` whose default
 is explicitly illustrative.
 
-## 6. API surface (implemented subset; full reference in [docs/API.md](docs/API.md))
+## 6. API surface (full reference in [docs/API.md](docs/API.md))
 
-`GET /health`, `GET /api/application/capabilities`, `GET /api/configurations/parameters`,
-`POST /api/configurations/validate`, `GET /api/datasets/demo/statistics`,
-`POST /api/evaluations/baseline`, `GET /api/evaluations[/{id}]`,
-`POST /api/optimization/start` (synchronous, capped at 200 trials),
-`GET /api/optimization/{id}[/trials|/best-trials|/pareto-frontier|/comparison]`,
-`GET /api/reports/{id}`, `POST /api/optimization/{id}/export` (needs `approved_by` and a holdout
-evaluation; returns the configuration, applies nothing). Errors: `{"error": {"code", "message"}}`.
-Pagination/sorting/filtering on trials. The platform layer (section 10) adds background jobs
-(`/api/jobs/...`), API keys, connection settings, audit, `/health/live`, `/health/ready`, and
-puts every route behind authentication/RBAC/tenant checks when `auth_mode=api_key`.
+| Area | Endpoints (prefix `/api` unless noted) | Source |
+|---|---|---|
+| Health | `/health` (legacy), `/health/live`, `/health/ready` | `api/app.py`, `api/platform.py` |
+| Core optimization | `application/capabilities`, `evaluations/baseline`, `evaluations[/{id}]`, `optimization/start` (synchronous, capped at 200 trials), `optimization/{id}[/trials\|/best-trials\|/pareto-frontier\|/comparison]`, `reports/{id}`, `optimization/{id}/export` (needs `approved_by` and a holdout evaluation; returns the configuration, applies nothing) | `api/app.py` |
+| Connectors / applications | `connectors/types`, `connectors/validate`, `applications` CRUD, `applications/{id}/test-connection\|capabilities\|preview-request\|baseline` | `routers/connectors.py` |
+| Configurations | `configurations/parameters` (+ custom parameters), `constraints`, `registry/export\|import`, `configurations/validate`, configuration CRUD, `versions`, `history`, `diff`, `import\|export` | `routers/configurations.py` |
+| Search spaces | `search-spaces` CRUD, `validate`, `import`, `versions`, `export` | `routers/search_spaces.py` |
+| Datasets | `datasets` CRUD, `import`, `versions`, `duplicate`, `cases`, `statistics`, `quality`, `export` (holdout needs `reveal_holdout` + reason, audited) | `routers/datasets.py` |
+| Evaluators | `evaluators`, `metrics`, `baselines`, catalog `audit` | `routers/evaluation.py` |
+| Analytics | `optimization/{id}/parameter-importance\|sensitivity\|correlations\|interactions\|tradeoffs\|recommendations\|analyses`, `analyses/{id}`, `reports/{id}/analytics`, `comparisons`, `prompt-optimizers[/select]` | `api/app.py` |
+| Platform | `jobs/optimization`, `jobs[/{id}][/pause\|resume\|cancel]`, `admin/api-keys`, `connection-settings`, `audit/events\|verify`, `admin/jobs/recover`, `admin/retention/run` | `api/platform.py` |
+
+Errors: `{"error": {"code", "message"}}`. Pagination/sorting/filtering on trials. When
+`auth_mode=api_key` every route sits behind authentication/RBAC/tenant checks (section 10); the
+legacy single `--api-key` still protects every router when platform auth is off.
 
 ## 7. Persistence and PostgreSQL
 
@@ -205,10 +232,18 @@ audit chain and complete studies run against a real server in `tests/test_integr
 and `tests/test_full_stack_e2e.py`). Columns use the generic `JSON` type (PostgreSQL `json`, not
 `jsonb`): deliberate, since nothing queries inside the documents yet.
 
-Schema management: **Alembic** migrations ship inside the package
-(`persistence/migrations/`, revisions `0001` core, `0002` platform); `ragoptima db upgrade`
-applies them, `ragoptima db check` fails on drift, and `create_all` remains only for
-SQLite dev/test. Optuna storage is per-study SQLite by default or, for multi-worker
+Schema management: **Alembic** migrations ship inside the package (`persistence/migrations/`):
+`0001` core (7 tables: snapshots, dataset versions, studies, trials, trial cases, evaluations,
+exports), `0002` platform (5: jobs, API keys, audit events, connection settings, resource
+owners), `0003` integrated catalog/analytics (12: applications, custom parameters, custom
+constraints, configuration meta, search spaces, search-space versions, datasets, dataset version
+links, catalog audit events, evaluation meta, analysis results, comparisons) = **24 tables**.
+`0003` is check-first (it skips tables that already exist) so milestone-1/catalog-era SQLite files
+can be adopted with `ragoptima db stamp 0001 && ragoptima db upgrade`. `ragoptima db upgrade`
+applies the chain, `ragoptima db check` fails on drift, and `create_all` remains only for SQLite
+dev/test. Caveat: `0003` creates its tables from the *current* ORM metadata, so before the next
+schema change its table DDL should be frozen into explicit `op.create_table` calls.
+Optuna storage is per-study SQLite by default or, for multi-worker
 deployments, a **dedicated** PostgreSQL database (`RAGOPTIMA_OPTUNA_STORAGE_URL`) - Optuna's
 own `studies`/`trials` tables collide with ours otherwise.
 
@@ -230,28 +265,56 @@ labelled `llm_judge`, never confused with this package's deterministic `faithful
 Install with `pip install ragoptima[ragas]`. See `src/ragoptima/evaluation/ragas_evaluator.py`
 for usage; `tests/test_ragas_evaluator.py` covers everything that doesn't require a live LLM.
 
-## 9. Not built (be aware)
+## 9. Connectors, catalog and analytics
 
-- **Frontend** (Next.js dashboard, all 11 pages): not started.
-- **Parallel trials within one study** (Optuna `constant_liar`): not built; trials of a study
-  run sequentially. Concurrency is across jobs (section 10).
-- **LangChain and LlamaIndex adapters, black-box HTTP adapter, OpenAI/Azure/HF providers,
-  DSPy prompt optimization, live-LLM demo:** only the `RAGAdapter` extension point exists.
-- **Evaluators:** an opt-in LLM-as-judge evaluator exists (section 8, RAGAS-based) but is not
-  wired into the demo/API/search loop by default; no semantic-similarity metric, judge
-  calibration, human review or evaluator-disagreement reporting.
-- **Registry coverage:** 13 of the spec's ~40 parameters; the rest are listed as unsupported by
-  the synthetic adapter. Search-space/dataset CRUD, CSV/JSON/JSONL import, dataset versioning
-  APIs, and applications/search-space/configuration-version REST endpoints are not built.
-- **Analytics:** no parameter-importance / sensitivity / SHAP module, no recommendation engine,
-  no plots.
-- **Security/governance:** SSO/OIDC, MFA, SSRF guard (no outbound connectors exist yet),
-  database row-level security, field-level encryption of experiment data and write-time PII
-  redaction of stored cases are not built (see docs/SECURITY.md for the exact boundary).
-- **Database:** most of the spec's ~50 tables are absent (12 tables exist: 7 core + 5 platform).
-- **Observability:** traces/metrics are implemented but only exercised against in-memory
-  exporters, never a real OTLP collector.
-- Docker artefacts are statically validated but **not built or run** in this environment.
+### 9.1 Connectors and catalog (`connectors/`, `adapters/`, `catalog/`, `datasets/`, `api/routers/`)
+
+- **Application types** (`GET /api/connectors/types`): `synthetic` (built in, read-only),
+  `blackbox_http`, `langchain`, `llamaindex`. The last two reference an *operator-registered*
+  factory by name (code, not API input) and need the `langchain` / `llamaindex` extras.
+- **Black-box HTTP connector.** A declarative spec (request template, response paths, parameter
+  mapping with modes `per_request` / `reindex` / `infrastructure`, auth, timeouts, retries,
+  limits) is validated at save time and compiled into a `RAGAdapter`. Paths use a restricted
+  language (`a.b`, `a[0]`, `a[*]`); nothing is evaluated. Unsupported parameters are declared,
+  never silently accepted, so the search-space validator rejects them before any spend.
+- **SSRF / egress policy** is *server configuration* (`egress_*` settings), not part of a
+  connector definition, so a definition cannot loosen it. Per request: resolve the host, require
+  every address to pass (private, loopback, link-local, metadata, reserved ranges blocked unless
+  explicitly allowed), connect to the validated IP (Host/SNI preserved), no redirects, no env
+  proxies, no compression, size and time limits; error messages omit resolved IPs and scrub
+  secret values. Secrets are `env:NAME` references only. The guard is application level - pair it
+  with network egress filtering.
+- **Catalog services** persist applications, configurations (immutable versions, history, diff,
+  import/export), custom parameters and constraints, search spaces (versioned) and datasets
+  (numbered immutable versions of `DatasetVersion`; import with per-row error reporting,
+  formula-injection-safe CSV, stratified partitioning, leakage and quality checks). Holdout cases
+  stay hidden by default; revealing them needs an explicit reason and is audited. Catalog
+  mutations are written to `catalog_audit_events`.
+- **Evaluator catalog** (`/api/evaluators`, `/api/metrics`) exposes the existing evaluator and
+  `METRIC_CATALOG` metadata; `/api/baselines` runs a baseline of a registered application on
+  train/validation (never holdout). Unknown token usage yields an *undefined* cost, not zero.
+- **Boundary.** Registered applications are used for connection tests, request previews,
+  capability discovery and baselines. `OptimizationService` and background jobs still build the
+  synthetic adapter and built-in dataset; wiring a study to a registered application, dataset or
+  saved search space is not implemented. The encrypted connection-settings store (section 10) and
+  the connector `env:` secret references are separate mechanisms that are not yet connected.
+
+### 9.2 Optimization intelligence and analytics (`analytics/`, `optimization/`, `service.py`)
+
+- **Engine hardening.** Strict trial-state errors, one outstanding suggestion per engine,
+  non-finite metrics handled explicitly (partial results are infeasible, never best), a
+  consecutive-failure circuit breaker and resumable studies whose budget counts earlier trials.
+- **Analytics** (all train-partition trials only, deterministic per seed, numpy only; results are
+  stored in `analysis_results`): parameter importance (variance explained + permutation),
+  sensitivity profiles, correlations, pairwise interactions, Pareto trade-off explanations and
+  grounded recommendations linked to supporting trial ids. They never read the holdout, never
+  call an adapter and are never fed back into an optimizer. They report associations, not causes,
+  and say so when a study is too small.
+- **Comparison and regression.** `/api/comparisons` runs paired bootstrap comparisons of two
+  stored evaluations with Holm correction and a configurable regression detector; results are
+  stored in `comparisons`.
+- **Prompt-optimizer seam.** `versioned_selector` selects among candidate prompt versions on
+  train/validation only; DSPy is an optional extra and a seam only.
 
 ## 10. Platform layer: orchestration, security, observability
 
@@ -300,11 +363,70 @@ Design decisions:
 5. **Grid search is not resumable** (no engine state): pause is refused, a retry starts a fresh
    study and marks the partial one `superseded`.
 6. **Security is a default, not an opt-in per route.** One global guard + a central route
-   table: unknown mutations need `run`, path-parameter ids are tenant-checked automatically,
-   and foreign resources answer 404.
+   table: unknown mutations need `run`, path-parameter ids (study, evaluation, job, analysis,
+   comparison) are tenant-checked automatically, evaluation ids in a comparison request body and
+   the comparison listing are filtered by owner, and foreign resources answer 404. Catalog
+   records (applications, datasets, configurations, search spaces, baselines) are *not*
+   tenant-scoped - see section 12.
 7. **Local fallback stays first-class.** Defaults (inline execution, no auth, SQLite)
    reproduce milestone-1 behaviour; the same executor code path runs in all three backends.
 
 Failure modes and tests: see docs/API.md (job semantics), docs/SECURITY.md (threat model) and
 `tests/test_orchestration.py`, `test_orchestration_real.py`, `test_celery_integration.py`,
-`test_integration_postgres.py`, `test_full_stack_e2e.py` (SIGKILL of a real worker).
+`test_integration_postgres.py`, `test_full_stack_e2e.py` (SIGKILL of a real worker) and
+`test_integration_all_domains.py` (RBAC and tenancy across every merged domain in one app).
+
+## 11. Frontend (`frontend/`)
+
+Next.js 16 (App Router), strict TypeScript, Tailwind 4, TanStack Query, Zod, Recharts and React
+Flow. Eleven screens: Overview, Applications, Configuration Studio, Dataset Studio, Experiment
+Builder, Live Optimization, Experiment Explorer, Comparison Studio, Parameter Insights,
+Recommendations, Reports. Every number is fetched from the backend and validated against Zod
+schemas (contract drift surfaces as an error, not bad UI). The browser talks to the API through a
+same-origin `/backend` rewrite (the backend has no CORS middleware), sends `X-API-Key` from
+`sessionStorage`, and runs under a per-request-nonce CSP. Controls the UI cannot serve are
+rendered as disabled "Not yet supported" buttons that never fire a request.
+
+Current wiring: the screens use only the milestone-1 endpoints (`/health`, capabilities,
+parameters/validate, demo statistics, evaluations, optimization, reports, export). The catalog,
+connector, analytics and job endpoints of sections 9-10 exist in the backend but no screen calls
+them yet; this is the largest remaining integration gap. See [docs/FRONTEND.md](docs/FRONTEND.md)
+for the screen-to-endpoint map, a11y notes and the test setup (117 Vitest tests; Playwright e2e
+against mocked and live backends).
+
+## 12. Not built / known limitations
+
+- **Simulated benchmark.** The only application studies run against is the synthetic legal RAG.
+  No live LLM, vector store, OpenAI/Azure/HF provider or live-LLM demo. Black-box HTTP was tested
+  against a local HTTP server; LangChain/LlamaIndex against real `langchain-core` /
+  `llama-index-core` objects; neither against a real LLM or vector store. The optional extras
+  (`langchain`, `llamaindex`, `ragas`, `dspy`) are not live-tested.
+- **Studies are not wired to catalog records**: no application/dataset/search-space selection in
+  `optimization/start` or `jobs/optimization` (the job request also lacks the
+  `max_consecutive_failures` and regression-config options of the synchronous request).
+  Connector `env:` secrets and the encrypted connection-settings store are not connected.
+- **No automatic production mutation.** Export returns an approval-gated file; nothing is applied.
+- **Parallel trials within one study** (Optuna `constant_liar`): not built; trials of a study run
+  sequentially. Concurrency is across jobs. Grid searches are not resumable; pause/cancel are
+  cooperative at trial boundaries.
+- **Tenancy gap:** applications, datasets, configurations, search spaces, baselines and the
+  catalog audit are global to a deployment; any role with `run` can mutate them. Studies,
+  evaluations, jobs, analyses, comparisons, API keys, connection settings and the security audit
+  are tenant-isolated.
+- **Evaluators:** an opt-in RAGAS LLM judge exists (section 8) but is not wired into the
+  demo/API/search loop; no semantic-similarity metric, judge calibration, human review or
+  disagreement reporting.
+- **Registry coverage:** 13 built-in parameters of the spec's ~40; the rest are unsupported by the
+  synthetic adapter (custom parameters can be declared through the catalog API).
+- **Analytics:** associations on sampled trials, not causal claims; no SHAP; pairs-only
+  interactions; the optimizer never consumes the analytics.
+- **Security/governance:** SSO/OIDC, MFA, database row-level security, field-level encryption of
+  experiment data and write-time PII redaction of stored cases are not built (docs/SECURITY.md
+  has the exact boundary). The SSRF guard is application level.
+- **Database:** 24 tables exist; the spec's ~50 do not. Migration `0003` is generated from live
+  metadata (section 7).
+- **Observability:** traces/metrics are only exercised against in-memory exporters, never a real
+  OTLP collector.
+- **Frontend:** see section 11 (unwired catalog/analytics/job endpoints, no CORS, no list-studies
+  endpoint, no progress streaming, light theme only, no Docker image).
+- **Docker artefacts are statically validated but were never built or run** (no Docker daemon).

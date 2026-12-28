@@ -1,29 +1,52 @@
 # RAGOptima
 
-Autonomous RAG optimization, evaluation and experimentation platform.
-**This repository holds the backend optimization core (milestone 1) plus the platform layer
-around it**: background experiment orchestration (Celery + Redis, with a synchronous local
-fallback), Alembic migrations for PostgreSQL and SQLite, API-key auth / RBAC / tenant
-isolation, rate limiting, encrypted connection settings, a tamper-evident audit trail,
-PII-redaction and retention seams, OpenTelemetry, health/readiness probes, Docker Compose and
-CI. It runs real experiments against a *simulated* legal-document RAG, optimizes its
-configuration with random / grid / Optuna TPE / NSGA-II search, and validates the winner once
-on an untouched holdout set. No paid API or network access is needed.
+Autonomous RAG optimization, evaluation and experimentation platform. The connector, catalog,
+analytics, platform and frontend work is merged on `main` (remaining work is listed under
+*Known limitations*):
+
+- **Optimization core** - real experiments against a *simulated* legal-document RAG, random /
+  grid / Optuna TPE / NSGA-II search, hard budgets, and a single holdout validation of the
+  winner.
+- **Connectors** - a secure declarative black-box HTTP connector (SSRF guard, retries, size and
+  time limits), a native adapter registry, and optional LangChain / LlamaIndex extension
+  adapters ([docs/CONNECTORS.md](docs/CONNECTORS.md)).
+- **Catalog APIs** - applications, configurations (versions, diff, import/export), search
+  spaces, datasets (CSV/JSON/JSONL import, partitioning, leakage checks, versions), evaluator and
+  metric catalog, and baselines ([docs/API.md](docs/API.md), [docs/DATASETS.md](docs/DATASETS.md)).
+- **Analytics** - parameter importance, sensitivity, correlations, interactions, trade-offs,
+  grounded recommendations, experiment comparison, a configurable regression detector and a
+  prompt-optimizer seam ([docs/ANALYTICS.md](docs/ANALYTICS.md)).
+- **Platform** - background jobs (Celery + Redis, thread pool or inline), Alembic migrations
+  (PostgreSQL + SQLite), API-key auth / RBAC / tenant isolation, rate limiting, encrypted
+  connection settings, a tamper-evident audit trail, PII-redaction and retention seams,
+  OpenTelemetry, health/readiness probes, Docker Compose and CI.
+- **Frontend** - a Next.js app with all 11 screens ([docs/FRONTEND.md](docs/FRONTEND.md)). It
+  is wired to the original milestone-1 endpoints; several screens still mark the newer
+  catalog/analytics/job endpoints as "Not yet supported" (see *Known limitations*).
+
+No paid API or network access is needed for the demo.
 
 > **All demo numbers are SIMULATED** (synthetic corpus, simulated retrieval/generation, latency
 > and cost). They are not production measurements. See [ARCHITECTURE.md](ARCHITECTURE.md) for
-> what is and is not built and [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for the roadmap.
+> what is and is not built and [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for status and
+> remaining work.
 
 ## Documentation
 
 | Guide | Contents |
 |---|---|
+| [ARCHITECTURE.md](ARCHITECTURE.md) | component map, design decisions, what is built and what is not |
+| [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) | per-phase status, evidence, open items |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | setup, tests, migrations, local stack, CI, Docker verification status |
-| [docs/API.md](docs/API.md) | endpoint reference, job state machine, error shape, examples |
+| [docs/API.md](docs/API.md) | endpoint reference (core, catalog, analytics, jobs, admin), job state machine, error shape |
 | [docs/CONFIGURATION_GUIDE.md](docs/CONFIGURATION_GUIDE.md) | every `RAGOPTIMA_*` variable, deployment profiles, compose, retention |
 | [docs/OPTIMIZATION_GUIDE.md](docs/OPTIMIZATION_GUIDE.md) | algorithms, budgets, objectives, pause/resume semantics |
 | [docs/EVALUATION_GUIDE.md](docs/EVALUATION_GUIDE.md) | metrics, partitions, verdicts, evaluator limits |
-| [docs/CONNECTOR_GUIDE.md](docs/CONNECTOR_GUIDE.md) | the `RAGAdapter` contract, encrypted credentials, untested integrations |
+| [docs/CONNECTORS.md](docs/CONNECTORS.md) | black-box HTTP connector spec, egress policy / SSRF guard, LangChain / LlamaIndex |
+| [docs/CONNECTOR_GUIDE.md](docs/CONNECTOR_GUIDE.md) | the `RAGAdapter` contract, encrypted connection settings, untested integrations |
+| [docs/DATASETS.md](docs/DATASETS.md) | dataset versions, import/export, partitioning, leakage, holdout protection |
+| [docs/ANALYTICS.md](docs/ANALYTICS.md) | importance, sensitivity, recommendations, comparisons, regression detector |
+| [docs/FRONTEND.md](docs/FRONTEND.md) | the 11 screens, commands, screen-to-endpoint map, frontend/API gaps |
 | [docs/SECURITY.md](docs/SECURITY.md) | threat model, auth/RBAC/tenancy, audit, PII, deployment checklist |
 | [docs/BENCHMARKS.md](docs/BENCHMARKS.md) | measured platform benchmarks and how to reproduce them |
 | [docs/DEMO.md](docs/DEMO.md) | four demos, including SIGKILL crash recovery |
@@ -78,6 +101,7 @@ Other options: `--algorithm random|grid|tpe|nsga2`, `--mode quality_first|cost_e
 ```bash
 ragoptima params       # tunable parameters, ranges, re-index flags
 ragoptima algorithms
+ragoptima analyze latest --kind all --data-dir ./data   # importance / sensitivity / recommendations of a stored study
 ```
 
 ## Run the API
@@ -102,6 +126,29 @@ curl -X POST http://127.0.0.1:8000/api/optimization/$ID/export \
 `/api/optimization/start` is **synchronous** (the request returns when the study is done) and
 capped at 200 trials - the local fallback. Multi-objective example (NSGA-II): send
 `"algorithm":"nsga2","mode":null` and an `"objectives"` object with at least two objectives.
+
+### Catalog, connector and analytics APIs
+
+```bash
+curl localhost:8000/api/connectors/types                       # synthetic · blackbox_http · langchain · llamaindex
+curl localhost:8000/api/applications                           # the built-in `demo` application is read-only
+curl -X POST localhost:8000/api/applications/demo/test-connection -H 'content-type: application/json' -d '{}'
+curl -X POST localhost:8000/api/datasets/import -H 'content-type: application/json' \
+     -d '{"name":"my-qa","format":"csv","content":"question,expected_answer,partition\nWhat is the notice period?,30 days,train\n..."}'
+curl localhost:8000/api/datasets/$DS/quality                   # leakage / imbalance / label checks
+curl localhost:8000/api/evaluators ; curl localhost:8000/api/metrics
+curl localhost:8000/api/optimization/$ID/parameter-importance  # also /sensitivity /correlations /interactions /tradeoffs /recommendations
+curl -X POST localhost:8000/api/reports/$ID/analytics          # composed analytics report (train-partition trials only)
+curl -X POST localhost:8000/api/comparisons -H 'content-type: application/json' \
+     -d '{"baseline_evaluation_id":"…","candidate_evaluation_id":"…"}'
+```
+
+Applications, datasets, configurations and search spaces are **catalog records**: you can
+register, validate, test and version them, but an optimization study (`/api/optimization/start`
+or `/api/jobs/optimization`) still runs against the built-in simulated application and the
+built-in dataset - it cannot yet be pointed at a registered application or imported dataset.
+Black-box connectors are used for connection tests, request previews, capability discovery and
+baseline evaluations (see [docs/CONNECTORS.md](docs/CONNECTORS.md)).
 
 ### Background experiments (production path)
 
@@ -130,14 +177,32 @@ ragoptima jobs list | recover        ragoptima retention [--dry-run]
 python scripts/local_stack.py       # PostgreSQL + Redis + API + worker + beat locally, then a smoke test
 ```
 
+## Run the frontend
+
+```bash
+ragoptima serve --port 8000 &                     # backend
+cd frontend && npm ci && cp .env.example .env.local
+npm run dev                                       # http://localhost:3000  (browser -> /backend -> :8000)
+npm run verify                                    # lint + typecheck + 117 unit tests + production build
+```
+
+Eleven screens: Overview, Applications, Configuration Studio, Dataset Studio, Experiment
+Builder, Live Optimization, Experiment Explorer, Comparison Studio, Parameter Insights,
+Recommendations, Reports. The default `.env.example` uses a same-origin `/backend` proxy because
+`ragoptima serve` sends no CORS headers. With platform auth enabled, enter an API key in the top
+bar. Details, the screen-to-endpoint map and the gaps: [docs/FRONTEND.md](docs/FRONTEND.md). The
+frontend has no Docker image.
+
 ## Tests
 
 ```bash
-python -m pytest                                   # full suite (many minutes: integration tests run real studies, PostgreSQL and Redis)
+python -m pytest                                   # full suite (30+ minutes: integration tests run real studies, PostgreSQL and Redis)
 python -m pytest -m "not integration"              # skip tests that start PostgreSQL/Redis/process stacks
 python -m pytest tests/test_metrics.py tests/test_config.py   # fast unit slices
+python -m pytest tests/test_integration_all_domains.py tests/test_migrations.py   # cross-domain RBAC/tenancy + schema drift
 python -m pytest --cov=ragoptima --cov-report=term-missing
 ruff check . && mypy src                           # lint + strict types (CI runs both)
+(cd frontend && npm run verify)                    # frontend lint + typecheck + unit tests + build
 ```
 
 ## Docker (statically validated; not built or run in the development environment)
@@ -161,9 +226,10 @@ SQLite by default (`sqlite:///./data/ragoptima.db`; Optuna studies in `data/optu
 **PostgreSQL 16** (psycopg 3 driver in the image) is verified for the schema, migrations, job
 claiming under concurrency, the audit chain and full studies; production schemas are managed by
 **Alembic** (`ragoptima db upgrade`, migrations ship in the package, a test fails when models
-and migrations drift). Optuna storage for multi-worker deployments is a *separate* PostgreSQL
-database (`RAGOPTIMA_OPTUNA_STORAGE_URL`). Existing milestone-1 SQLite files can be adopted with
-`ragoptima db stamp 0001 && ragoptima db upgrade`.
+and migrations drift). Revisions: `0001` core (7 tables), `0002` platform (5), `0003` catalog,
+analytics and evaluator metadata (12) = 24 tables. Optuna storage for multi-worker deployments
+is a *separate* PostgreSQL database (`RAGOPTIMA_OPTUNA_STORAGE_URL`). Existing milestone-1 SQLite
+files can be adopted with `ragoptima db stamp 0001 && ragoptima db upgrade`.
 
 ## Optional: LLM-judge evaluator (RAGAS)
 
@@ -177,9 +243,11 @@ ARCHITECTURE.md section 8 for details and caveats.
 ## Layout
 
 ```
-src/ragoptima/  adapters/ config/ datasets/ evaluation/ experiments/ optimization/
-                persistence/ (+migrations/) analytics/ synthetic/ api/ (app, platform)
-                orchestration/ security/ observability/  service.py cli.py demo.py settings.py
+src/ragoptima/  adapters/ (+extensions/) connectors/ config/ catalog/ datasets/ evaluation/
+                experiments/ optimization/ analytics/ persistence/ (+migrations/) synthetic/
+                api/ (app, platform, routers/) orchestration/ security/ observability/
+                service.py cli.py demo.py settings.py
+frontend/       Next.js app (11 screens), Vitest unit tests, Playwright e2e
 tests/          one file per TDD slice (see IMPLEMENTATION_PLAN.md) + platform/integration tests
 scripts/        smoke_stack.py  local_stack.py  bench_platform.py
 docs/           guides (see Documentation above)     .github/  CI + security workflows
@@ -187,10 +255,32 @@ docs/           guides (see Documentation above)     .github/  CI + security wor
 
 ## Known limitations
 
-Frontend, parallel trials within a study, black-box/LangChain/LlamaIndex adapters and SSRF
-protection (no outbound connectors exist), SSO/OIDC, parameter-importance and recommendation
-modules, and a default-on LLM judge are **not implemented**; Docker artefacts are not run. Grid
-searches cannot be paused/resumed (no checkpoint). Pause/cancel are cooperative at trial
-boundaries. Audit-chain verification detects tampering by anyone who cannot rewrite the whole
-chain, not by a database superuser. In the simulation, "small chunks improve context precision"
-and "hybrid beats dense on recall" do not reproduce (documented in ARCHITECTURE.md).
+- **Simulated benchmark.** The only application that runs end to end is the synthetic legal RAG;
+  every demo number is simulated. Black-box, LangChain and LlamaIndex connectors were tested
+  against a local HTTP server and real `langchain-core` / `llama-index-core` objects, **not** a
+  real LLM or vector store; the optional extras (`langchain`, `llamaindex`, `ragas`, DSPy) were
+  not live-tested.
+- **Studies cannot target registered catalog records yet.** Optimization (sync and jobs) uses the
+  built-in application and dataset; connectors serve connection tests, previews, capability
+  discovery and baseline evaluations. Connector secrets are `env:NAME` references; the encrypted
+  connection-settings store is not yet connected to connectors.
+- **No automatic production mutation.** Exports are approval-gated files; nothing is ever applied.
+- **Sequential trials within a study** (concurrency is across jobs). Grid searches cannot be
+  paused/resumed. Pause/cancel are cooperative at trial boundaries.
+- **Catalog records are global, not tenant-scoped.** Studies, evaluations, jobs, analyses and
+  comparisons are tenant-isolated; applications, datasets, configurations, search spaces and
+  baselines are shared by every tenant of one deployment. Any role with `run` can mutate them.
+- **Frontend gaps.** The screens call only the milestone-1 endpoints plus health. Registering
+  applications, dataset import/browse, saving configuration versions, background jobs,
+  pause/resume/cancel, the analytics/recommendation endpoints and PDF reports show as "Not yet
+  supported". No CORS middleware in the backend (use the `/backend` proxy), no "list studies"
+  endpoint, no progress streaming, light theme only, no frontend Docker image.
+- **Docker artefacts were never built or run** (no Docker daemon was available); the same topology
+  was run as local processes. OTLP export was only tested against in-memory exporters.
+- SSO/OIDC, MFA, database row-level security, a default-on LLM judge, and write-time PII redaction
+  are not implemented. Audit-chain verification detects tampering by anyone who cannot rewrite
+  the whole chain, not by a database superuser.
+- In the simulation, "small chunks improve context precision" and "hybrid beats dense on recall"
+  do not reproduce (documented in ARCHITECTURE.md).
+- The full backend suite (30+ minutes) was not run on the integrated tree at the time of this QA
+  pass; see [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for what was.

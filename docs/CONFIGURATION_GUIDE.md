@@ -161,3 +161,9 @@ declared unsupported by the simulated adapter):
 
 Cross-parameter constraints (e.g. `chunk_overlap < chunk_size`) are validated before any trial
 is spent; `POST /api/configurations/validate` exposes the same check.
+
+## See also
+
+- Catalog endpoints for custom parameters, constraints, configuration versions, diff and import/export: [API.md](API.md). Registry export/import: `GET /api/configurations/registry/export`.
+- Connector parameter mapping (`per_request` / `reindex` / `infrastructure`): [CONNECTORS.md](CONNECTORS.md).
+- Frontend Configuration Studio (validation only; saving versions is not wired yet): [FRONTEND.md](FRONTEND.md).

@@ -149,7 +149,7 @@ export function LiveScreen() {
                 <BudgetBars study={study.data} trials={list} elapsedS={elapsedS} />
               </>
             ) : null}
-            <NotSupported id="live-control" label="Pause / resume / cancel" reason="The backend exposes no pause, resume or cancel endpoint (cancel exists only inside the service layer). A running study can only be waited out; it is bounded by its hard budget." />
+            <NotSupported id="live-control" label="Pause / resume / cancel" reason="Pause/resume/cancel exist only for background jobs (POST /api/jobs/{id}/pause|resume|cancel); studies started from this screen run synchronously and can only be waited out, bounded by their hard budget." />
           </CardContent>
         </Card>
 

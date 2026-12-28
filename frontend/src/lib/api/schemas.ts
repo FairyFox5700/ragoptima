@@ -56,7 +56,15 @@ export const Parameter = z.object({
   description: z.string(),
 });
 export type Parameter = z.infer<typeof Parameter>;
-export const ParameterList = z.array(Parameter);
+/**
+ * `GET /api/configurations/parameters` returned a bare array in milestone 1 and returns a paginated
+ * envelope (`{total, limit, offset, items}`) since the catalog API was merged. Accept both; the UI
+ * always works with the plain array.
+ */
+export const ParameterList = z.union([
+  z.array(Parameter),
+  z.object({ items: z.array(Parameter) }).transform((page) => page.items),
+]);
 
 export const ValidateResponse = z.object({
   valid: z.boolean(),

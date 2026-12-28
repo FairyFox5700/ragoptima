@@ -16,9 +16,15 @@ is marked *not built*. See [API.md](API.md) for the endpoints and
 | Audit evidence | silent edits/removals | append-only ORM guard + per-tenant hash chain + verification endpoint |
 | Supply chain | vulnerable deps, secrets in git, image CVEs | pinned lockfiles, pip-audit, bandit, gitleaks, Trivy, CodeQL, Dependabot |
 
-Out of scope / *not built*: SSO/OIDC, MFA, outbound-connector SSRF protection (no outbound
-connectors exist yet), field-level encryption of experiment data, WAF/DDoS protection, secret
-manager integration, formal compliance (SOC2/GDPR) tooling.
+Out of scope / *not built*: SSO/OIDC, MFA, network-level egress filtering (the connector SSRF
+guard is application level - see [CONNECTORS.md](CONNECTORS.md)), field-level encryption of
+experiment data, WAF/DDoS protection, secret manager integration, formal compliance (SOC2/GDPR)
+tooling.
+
+> **Merged-domain note.** The black-box HTTP connector (outbound requests) is built and guarded by
+> a server-level egress policy (private/loopback/link-local/metadata addresses blocked by default,
+> https only by default, no redirects, size/time limits). Catalog records (applications, datasets,
+> configurations, search spaces, baselines) are **not** tenant-scoped (section 4).
 
 ```mermaid
 flowchart LR
@@ -86,8 +92,16 @@ Separation of duties: an `operator` can run experiments but cannot export; expor
   connection settings, audit) and `tests/test_security.py`.
 
 Limits: reference endpoints that are not tenant-specific (parameter registry, capabilities, the
-demo dataset statistics) are shared; the simulated application is one shared instance. A DB-level
+demo dataset statistics) are shared; the simulated application is one shared instance. Analysis
+(`/api/analyses/{id}`) and comparison (`/api/comparisons/{id}`) ids are resolved to their study /
+baseline evaluation and checked like study ids, and comparison requests naming another tenant's
+evaluations answer 404. **Catalog records - applications, datasets (and their cases), configurations,
+search spaces, custom parameters/constraints, baselines and the catalog audit - carry no tenant id
+and are shared by every tenant of one deployment; any role with `run` may create, edit and delete
+them** (and application connection tests make outbound requests under the server's egress
+policy). Run one deployment per trust boundary until catalog tenancy exists. A DB-level
 row-security policy is *not built* - isolation is enforced in the application layer.
+`tests/test_integration_all_domains.py` pins the RBAC and tenancy behaviour above.
 
 ## 5. Rate limiting
 

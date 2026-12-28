@@ -66,7 +66,7 @@ export function ApplicationsScreen() {
             <NotSupported
               id="register-app"
               label="Register another application"
-              reason="The backend has no applications endpoint, and only the built-in synthetic adapter exists (black-box HTTP, LangChain and LlamaIndex adapters are not built)."
+              reason="The backend now serves POST /api/applications (black-box HTTP; LangChain/LlamaIndex via operator-registered factories), but this screen is not wired to it yet. Use the API; see docs/CONNECTORS.md."
             />
           </CardContent>
         </Card>

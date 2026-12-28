@@ -83,3 +83,9 @@ Implement `Evaluator` (id, name, description, `supported_inputs`, `metric_kinds`
 `evaluate(ctx) -> EvaluatorOutput`), register it in an `EvaluatorRegistry`, and add a `METRIC_CATALOG`
 entry with its limitations. Return `None` for a metric you cannot compute; never fabricate a
 value. Test it with a known-good and a known-bad example.
+
+## See also
+
+- Evaluator and metric catalog endpoints (`/api/evaluators`, `/api/metrics`, `/api/baselines`): [API.md](API.md).
+- Datasets, partitions and leakage checks: [DATASETS.md](DATASETS.md). Registered applications and baselines: [CONNECTORS.md](CONNECTORS.md).
+- Comparisons, regression detector and recommendations built on these metrics: [ANALYTICS.md](ANALYTICS.md).

@@ -82,7 +82,8 @@ test("live backend: health, dataset, capabilities and parameters shown in the UI
   await expect(page.getByText(`${caps.supported_parameters.length} supported`)).toBeVisible();
 
   await page.goto("/configuration");
-  for (const p of params.slice(0, 5)) await expect(page.getByLabel(p.display_name, { exact: true })).toBeVisible();
+  const paramList: { display_name: string }[] = Array.isArray(params) ? params : params.items; // envelope since the catalog API
+  for (const p of paramList.slice(0, 5)) await expect(page.getByLabel(p.display_name, { exact: true })).toBeVisible();
   await page.getByLabel("Chunk size").fill("100");
   await page.getByRole("button", { name: "Validate with backend" }).click();
   await expect(page.getByText("Invalid configuration")).toBeVisible();

@@ -183,7 +183,7 @@ function Body({ study }: { study: Study }) {
         </p>
       ) : null}
 
-      <NotSupported id="ins-importance" label="Model-based importance (fANOVA / SHAP)" reason="The backend has no parameter-importance module (milestone 1). Only the descriptive statistics above are available." />
+      <NotSupported id="ins-importance" label="Model-based importance (fANOVA / SHAP)" reason="The backend serves GET /api/optimization/{id}/parameter-importance (see docs/ANALYTICS.md), but this screen is not wired to it yet. Only the descriptive statistics above are shown." />
     </div>
   );
 }

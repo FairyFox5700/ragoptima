@@ -1,10 +1,27 @@
-# RAGOptima implementation plan
+# RAGOptima implementation plan and status
 
-Method: strict TDD in vertical slices. Each slice = one failing test -> minimal code -> green
--> refactor. Slices 1-16 below are **done** in this milestone; later phases are **not started**.
-Phase numbers follow the master prompt (section 26).
+Method: strict TDD in vertical slices (one failing test -> minimal code -> green -> refactor), with
+the honest exceptions noted below. Phase numbers follow the master prompt (section 26).
+`main` now contains the optimization core plus four merged tracks; this file records what each
+delivered, the evidence, and what is still open.
 
-## Milestone 1 (this change set): backend optimization tracer bullet
+## Status at a glance
+
+| Phase / track | Status | Main evidence |
+|---|---|---|
+| Milestone 1 - optimization core (slices 1-16) | done | `test_metrics`, `test_config`, `test_engines`, `test_service`, `test_api`, `test_cli`, ... |
+| Phase 2 - connector framework (black-box HTTP, SSRF guard, LangChain/LlamaIndex extras) | done; extras and real services not live-tested | `test_connector_spec`, `test_connector_paths_ssrf`, `test_blackbox_adapter`, `test_adapters_registry_extensions`, `test_api_applications` |
+| Phase 3 - configuration / search-space APIs | done | `test_config_apis_core`, `test_registry_dynamic`, `test_api_configurations`, `test_api_search_spaces` |
+| Phase 4 - datasets | done | `test_dataset_domain`, `test_api_datasets` |
+| Evaluator catalog and baselines (API) | done; LLM-judge calibration not built | `test_api_evaluation`, `test_catalog_persistence`, `test_cost_unknown` |
+| Phase 5 - experiment orchestration | done | `test_orchestration*`, `test_celery_integration` (real Redis), `test_full_stack_e2e` (SIGKILL) |
+| Phases 6-7 - analytics, recommendations, prompt seam | done; analytics on SQLite only | `test_analytics_*`, `test_recommendations`, `test_regression_detector`, `test_prompt_optimizer`, `test_engine_edge_cases`, `test_service_resume`, `test_api_analytics` |
+| Phase 8 - frontend (11 screens) | built and unit-tested; wired to milestone-1 endpoints only | `frontend/` Vitest (117 tests), Playwright (mocked) |
+| Phase 9 - persistence, security, observability, CI | done | `test_migrations`, `test_integration_postgres` (real PG16), `test_security`, `test_platform_api`, `test_compose` |
+| Phase 10 - docs | done, refreshed in the integration pass | `README.md`, `ARCHITECTURE.md`, `docs/` |
+| **Integration QA (this pass)** | done | `test_integration_all_domains.py`, migration drift check, contract check of the UI against the merged backend |
+
+## Milestone 1: backend optimization tracer bullet
 
 | # | Slice (test file) | Delivered |
 |---|---|---|
@@ -32,46 +49,77 @@ the pipeline algorithms themselves are exercised through them and through `test_
 which was written afterwards). Two assumed landscape effects failed when measured and were
 documented as limitations rather than tuned until they passed.
 
-## Platform/infra track (phases 5, 9, 10 - infrastructure portions): DONE on `feat/platform-infra`
+## Connectors, configuration, datasets and evaluators (phases 2-4)
+
+| Item | Delivered |
+|---|---|
+| Black-box HTTP connector | Declarative spec (request template, response/path mapping, parameter modes `per_request`/`reindex`/`infrastructure`, auth, timeouts, retries, limits), save-time validation, connection test (staged), request preview with masked credentials, capability discovery that can only narrow the declared set |
+| SSRF / egress policy | Server-level settings (https-only, private/loopback/link-local/metadata blocked, host and port allow-lists), resolve-then-connect to the validated IP, no redirects/proxies/compression, size and time limits, secret scrubbing, `env:NAME` secrets only |
+| Framework adapters | Adapter registry; optional LangChain and LlamaIndex adapters from operator-registered factories |
+| Configuration APIs | Custom parameters and constraints, immutable configuration versions with history/diff, registry and configuration import/export, validation |
+| Search-space APIs | CRUD, versions, validation against an application's capabilities, import/export, grid-size analysis |
+| Datasets | Immutable numbered versions, CSV/JSON/JSONL import with per-row errors, formula-injection-safe export, stratified partitioning, exact/near-duplicate/group leakage checks, statistics and quality report, audited holdout reveal |
+| Evaluator catalog | Evaluator and metric metadata endpoints, baselines on train/validation (never holdout), unknown token usage -> undefined cost |
+
+Open: studies cannot yet target registered applications, imported datasets or saved search
+spaces; connectors cannot read the encrypted connection-settings store; per-tenant egress
+allow-lists; evaluator reliability (judge calibration, human review, disagreement reports);
+the remaining ~27 registry parameters of the original spec.
+
+## Analytics (phases 6-7)
+
+| Item | Delivered |
+|---|---|
+| Engine hardening | Strict trial-state errors, partial-result handling, circuit breaker, resume edge cases (budget across restarts, crash reconciliation) |
+| Analytics | Importance (variance + permutation), sensitivity, correlations, interactions, trade-off explanations, recommendations grounded in trial ids; train-only, deterministic, stored in `analysis_results` |
+| Comparison / regression | Paired bootstrap with Holm correction, configurable regression rules, stored in `comparisons` |
+| Prompt seam | `versioned_selector` (train/validation only); DSPy is a seam only |
+| Interfaces | REST endpoints (docs/API.md), `ragoptima analyze` CLI |
+
+Open: DSPy integration; PostgreSQL run of the analytics endpoints; a multi-algorithm
+(random vs TPE over repeated seeds) quality benchmark (`docs/BENCHMARKS.md` lists it as not measured).
+
+## Platform/infra (phases 5, 9, 10 infrastructure portions)
 
 | Item | Delivered | Evidence |
 |---|---|---|
 | Phase 5 orchestration | Celery + Redis backend, thread and inline fallbacks; idempotent jobs; bounded global/per-tenant concurrency; retries with backoff; pause/resume/cancel; per-trial checkpoint; lease-based crash recovery; status APIs | `test_orchestration*.py`, `test_celery_integration.py` (real Redis), `test_full_stack_e2e.py` (SIGKILL) |
-| Phase 9 persistence | Alembic migrations (SQLite + PostgreSQL 16), psycopg 3 driver, drift guard | `test_migrations.py`, `test_integration_postgres.py` (real PG16) |
-| Phase 9 security | API keys, RBAC, tenant isolation, rate limiting (local + Redis), Fernet-encrypted connection settings, hash-chained audit trail, PII redaction + retention seams | `test_security.py`, `test_platform_api.py` |
+| Phase 9 persistence | Alembic migrations 0001-0003 (SQLite + PostgreSQL 16; 24 tables), psycopg 3 driver, drift guard | `test_migrations.py`, `test_integration_postgres.py` (real PG16) |
+| Phase 9 security | API keys, RBAC, tenant isolation (studies, evaluations, jobs, analyses, comparisons), rate limiting (local + Redis), Fernet-encrypted connection settings, hash-chained audit trail, PII redaction + retention seams | `test_security.py`, `test_platform_api.py`, `test_integration_all_domains.py` |
 | Phase 9 observability | OpenTelemetry traces + metrics, structured logs, `/health/live`, `/health/ready` | `test_platform_api.py`, `test_platform_misc.py` |
-| Phase 9 CI/infra | Compose (api, worker, beat, postgres, redis, migrate; profiles, health checks), GitHub Actions (lint, mypy, tests+coverage, migrations on PG, stack smoke, docker, frontend hook, pip-audit, bandit, Trivy, gitleaks, CodeQL), Dependabot | `test_compose.py`, `actionlint`, `scripts/smoke_stack.py` |
-| Phase 10 docs | DEVELOPMENT, API, CONFIGURATION_GUIDE, OPTIMIZATION_GUIDE, EVALUATION_GUIDE, CONNECTOR_GUIDE, SECURITY, BENCHMARKS, DEMO + Mermaid diagrams | `docs/` |
+| Phase 9 CI/infra | Compose (api, worker, beat, postgres, redis, migrate; profiles, health checks), GitHub Actions (lint, mypy, migrations on PG, tests+coverage, stack smoke, docker, frontend lint/typecheck/test/build/audit, pip-audit, bandit, Trivy, gitleaks, CodeQL), Dependabot | `test_compose.py`, `scripts/smoke_stack.py` |
+| Phase 10 docs | Guides in `docs/` (see README) + Mermaid diagrams | `docs/` |
 
-Still open from this track: build/run the Docker image on a real daemon; run the OTLP exporter
-against a real collector; SSO/OIDC; database row-level security; SSE/WebSocket progress
-streaming; parallel trials inside one study; Alembic revisions for tables added by the sibling
-branches (the drift test will force this at merge time).
+Open: build/run the Docker image on a real daemon (the CI `docker` job is the first real test);
+run the OTLP exporter against a real collector; SSO/OIDC; database row-level security;
+tenant-scoped catalog records; SSE/WebSocket progress streaming; parallel trials inside one
+study; freezing migration `0003` into explicit DDL before the next schema change.
 
-## Next phases (not started; items 4 and 8 are now covered by the section above)
+## Frontend (phase 8)
 
-Ordered by dependency and value; each stays test-first.
+Next.js 16 app with all 11 screens (Overview, Applications, Configuration Studio, Dataset Studio,
+Experiment Builder, Live Optimization, Experiment Explorer, Comparison Studio, Parameter Insights,
+Recommendations, Reports), typed API client with Zod validation, demo mode, CSP, accessibility
+checks, Vitest unit tests and Playwright e2e (mocked backend; a live-backend config exists).
 
-1. **Phase 2 - connector framework.** Black-box HTTP adapter (request/response mapping,
-   timeouts, retries, SSRF guard with allow-list, credential encryption), connection testing
-   endpoints, LangChain and LlamaIndex adapters as optional extras.
-2. **Phase 3 - configuration/search-space APIs.** CRUD + versioning endpoints, import/export,
-   remaining registry parameters, search-space persistence.
-3. **Phase 4 - datasets.** CSV/JSON/JSONL import, edit/tag/duplicate/version, stratified
-   auto-partitioning with leakage check on import.
-4. **Phase 5 - experiment engine.** Celery + Redis workers (or an in-process queue first),
-   pause/resume/cancel endpoints, bounded parallelism (note: Optuna `constant_liar` for TPE),
-   Optuna on PostgreSQL, restart recovery for in-flight trials.
-5. **Phase 6/7 - analytics.** Parameter importance (Optuna fANOVA / permutation), sensitivity,
-   correlations, recommendation engine grounded in trial data, multi-algorithm benchmark
-   report (random vs TPE over repeated seeds) in `BENCHMARKS.md`.
-6. **Evaluator reliability.** LLM-judge interface + versioned judge prompts, calibration
-   datasets, human review, disagreement reports, known-bad-example regression tests.
-7. **Phase 8 - frontend.** Next.js/TypeScript pages bound to the real API (no hardcoded charts).
-8. **Phase 9 - hardening.** Alembic migrations + PostgreSQL CI, RBAC/tenancy, rate limiting,
-   audit trail, OpenTelemetry, GitHub Actions, secrets handling, PII redaction.
-9. **Phase 10 - portfolio.** Remaining guides (API, SECURITY, EVALUATION, CONNECTOR, ...),
-   diagrams, screenshots, benchmark report.
+Open (largest remaining gap): wire the screens to the endpoints that landed afterwards -
+applications/connectors, datasets, configuration versions, search spaces, jobs with
+pause/resume/cancel, analytics and recommendations, comparisons, metric catalog - and re-run the
+live e2e against the merged backend. Also: backend CORS (or keep the `/backend` proxy), a "list
+studies" endpoint, progress streaming, dark theme, a frontend Docker image, Playwright in CI.
+See [docs/FRONTEND.md](docs/FRONTEND.md).
+
+## Integration QA pass (this change set)
+
+Found and fixed: cross-tenant read of `/api/analyses/{id}` and `/api/comparisons/{id}` (and
+comparison creation/listing across tenants); the frontend's parameter schema rejecting the merged
+backend's paginated `/api/configurations/parameters`; "Not yet supported" reasons that claimed the
+backend lacked endpoints it now has; `frontend/.env.example` defaulting to a direct URL that would
+fail on missing CORS; the Docker build context including `frontend/`; the CI frontend job being a
+"skip if absent" stub. Verified: ruff, mypy --strict, migration chain and drift (SQLite and real
+PostgreSQL 16), a representative backend slice, the new cross-domain integration test, frontend
+lint/typecheck/unit/build, and a CLI demo + analyze smoke. **Not run:** the full backend suite
+(30+ minutes), Playwright (mocked or live), Docker.
 
 ## Definition of done for milestone 1
 

@@ -28,17 +28,23 @@ platform**. If a wheel is unavailable for your OS the corresponding tests skip t
 
 ```
 src/ragoptima/
-  api/            app.py (milestone-1 endpoints) · platform.py (jobs, auth, audit, health, middleware)
+  api/            app.py (core + analytics endpoints) · routers/ (connectors, configurations, search spaces,
+                  datasets, evaluation) · platform.py (jobs, auth, audit, health, middleware)
+  connectors/     spec · paths · ssrf · http · blackbox · secrets   (black-box HTTP connector)
+  catalog/        applications · configurations · search spaces · datasets · baselines services
+  analytics/      importance · sensitivity · correlation · interactions · recommendations · comparison ...
   orchestration/  jobs.py (state machine + store) · executor.py · backends.py · manager.py
                   runtime.py (composition root) · celery_app.py
   security/       auth.py · rbac.py · tenancy.py · ratelimit.py · secrets.py · audit.py · pii.py
   observability/  telemetry.py (OpenTelemetry) · logs.py (structured logging)
-  persistence/    db.py · models.py · platform_models.py · repository.py · migrate.py
-                  migrations/ (Alembic env + versions/)
+  persistence/    db.py · models.py · catalog_models.py · platform_models.py · repository.py ·
+                  catalog_repo.py · migrate.py · migrations/ (Alembic env + versions/ 0001-0003)
   settings.py     PlatformSettings: every RAGOPTIMA_* variable
-  cli.py, cli_platform.py   ragoptima demo|serve|worker|beat|db|keys|secrets|jobs|retention
+  cli.py, cli_platform.py   ragoptima demo|serve|analyze|params|algorithms|db|keys|secrets|worker|beat|jobs|retention
   ... optimization / evaluation / experiments / datasets / adapters / synthetic (see ARCHITECTURE)
-tests/            one file per slice; fakes.py = scriptable service + fake clock
+frontend/         Next.js app (11 screens): see docs/FRONTEND.md
+tests/            one file per slice; fakes.py = scriptable service + fake clock;
+                  test_integration_all_domains.py = RBAC/tenancy across every merged domain
 scripts/          smoke_stack.py · local_stack.py · bench_platform.py
 deploy/           compose-spec schema (validation), postgres-init/
 .github/          workflows (ci.yml, security.yml), dependabot.yml
@@ -63,7 +69,7 @@ flowchart LR
     PR --> T[tests + coverage<br/>incl. PG / Redis / Celery integration]
     PR --> S[stack-smoke<br/>PG + Redis containers<br/>API + worker + beat]
     PR --> D[docker<br/>build · compose config · stack up · smoke]
-    PR --> F[frontend<br/>runs only if frontend/package.json exists]
+    PR --> F[frontend<br/>npm ci · lint · typecheck · unit tests · build · npm audit]
     PR --> SEC[security.yml<br/>pip-audit · bandit · dependency-review<br/>Trivy · gitleaks · CodeQL]
 ```
 
@@ -81,6 +87,10 @@ flowchart LR
 | Celery + real Redis | `test_celery_integration.py` | `redislite` | ~30 s |
 | Full topology, SIGKILL recovery | `test_full_stack_e2e.py` | `pgserver`+`redislite` | ~50 s |
 | Compose/Dockerfile static checks | `test_compose.py` | nothing | ~1 s |
+| Connectors, catalog, datasets, evaluators, search spaces | `test_connector_*.py`, `test_blackbox_adapter.py`, `test_adapters_registry_extensions.py`, `test_api_applications.py`, `test_api_configurations.py`, `test_api_datasets.py`, `test_api_evaluation.py`, `test_api_search_spaces.py`, `test_catalog_persistence.py`, `test_dataset_domain.py` | nothing (black-box tests start a local HTTP server) | minutes |
+| Analytics and recommendations | `test_analytics_*.py`, `test_recommendations.py`, `test_regression_detector.py`, `test_prompt_optimizer.py`, `test_api_analytics.py`, `test_service_analytics.py` | nothing | minutes |
+| Cross-domain RBAC + tenancy | `test_integration_all_domains.py` | nothing | ~1 min (runs two real studies) |
+| Frontend | `cd frontend && npm run verify` (117 Vitest tests); `npx playwright test` (mocked e2e) | Node >= 20.9 | ~1 min; Playwright not part of CI |
 
 ### Fakes and why
 
@@ -119,8 +129,12 @@ true for SQLite, false for everything else). Production schemas are created only
 `/health/ready` reports `behind: <rev> != <head>` and returns 503 when a managed database is
 not at head.
 
-**After merging the sibling branches** (connectors/datasets, analytics, frontend): any new tables
-need their own revision; the drift test will fail the merge build until they have one.
+**Merged tracks.** The connector/catalog, analytics and platform tables were reconciled in
+`0003_integrated_schema.py` (12 tables; two parallel audit tables were kept as
+`audit_events` (platform, hash-chained) and `catalog_audit_events` (catalog)). Any further new
+table needs its own revision; the drift test fails the build until it has one. `0003` currently
+builds its tables from the live ORM metadata - freeze them into explicit `op.create_table` calls
+when the next revision is added so that old revisions stay reproducible.
 
 ## 5. Running the stack locally
 

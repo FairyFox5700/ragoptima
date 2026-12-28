@@ -133,3 +133,9 @@ expensive on a real application - the registry flags them (`requires_reindex`).
   recall) do **not** reproduce in the simulation (documented in ARCHITECTURE.md section 4).
 - Parameter-importance analysis, sensitivity plots and the recommendation engine are not part of
   this branch.
+
+## See also
+
+- Post-run analysis (parameter importance, sensitivity, trade-offs, recommendations, prompt-optimizer seam): [ANALYTICS.md](ANALYTICS.md). Analytics read train-partition trials only and never feed back into the optimizer.
+- Saved search spaces (`/api/search-spaces`) are catalog records: they can be validated and versioned, but `optimization/start` and `jobs/optimization` still take an inline search space or `"demo"` ([API.md](API.md)).
+- Screens for starting and watching studies: [FRONTEND.md](FRONTEND.md).

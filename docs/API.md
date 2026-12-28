@@ -24,7 +24,7 @@ results are **SIMULATED** (see the `simulated` / `notice` fields).
 | `GET /health` | legacy milestone-1 endpoint (database, adapter health, `simulated`) |
 
 ```json
-{"status":"ready","checks":{"database":"ok","schema":"ok (0002)","broker":"ok","execution_backend":"celery"},"version":"0.1.0"}
+{"status":"ready","checks":{"database":"ok","schema":"ok (0003)","broker":"ok","execution_backend":"celery"},"version":"0.1.0"}
 ```
 
 ## Background jobs (Celery/Redis, thread pool or inline)
@@ -167,9 +167,32 @@ Generic audit rules: every denied request (401/403/429) and every successful mut
 job lifecycle events (`job.submit|pause|resume|cancel|retry|recovered|succeeded|failed|cancelled`,
 the latter by `system:worker`), key and connection-settings changes are recorded explicitly.
 
+## Catalog, connectors, datasets, evaluators and analytics
+
+These routers sit behind the same guard as everything else: reads need `viewer`, any mutation
+needs at least `operator` (`run`). Interactive details for every route are in OpenAPI (`/docs`).
+
+| Area | Endpoints | Guide |
+|---|---|---|
+| Applications / connectors | `GET /api/connectors/types`, `POST /api/connectors/validate`, `/api/applications` CRUD, `POST /api/applications/{id}/test-connection`, `GET …/capabilities?live=`, `POST …/preview-request`, `GET …/baseline` | [CONNECTORS.md](CONNECTORS.md) |
+| Configurations | `GET\|POST /api/configurations/parameters` (custom parameters), `/constraints`, `/registry/export\|import`, `POST /api/configurations/validate`, `/api/configurations` (create/list/get/patch), `…/versions`, `…/history`, `…/diff/{other}`, `import`, `export` | [CONFIGURATION_GUIDE.md](CONFIGURATION_GUIDE.md) |
+| Search spaces | `/api/search-spaces` CRUD, `validate`, `import`, `…/versions`, `…/export` | [OPTIMIZATION_GUIDE.md](OPTIMIZATION_GUIDE.md) |
+| Datasets | `/api/datasets` CRUD, `import`, `…/versions`, `…/duplicate`, `…/cases`, `…/statistics`, `…/quality`, `…/export` | [DATASETS.md](DATASETS.md) |
+| Evaluators / baselines | `GET /api/evaluators[/{id}]`, `GET /api/metrics[/{name}]`, `POST\|GET /api/baselines`, `GET /api/audit` (catalog audit, `manage`) | [EVALUATION_GUIDE.md](EVALUATION_GUIDE.md) |
+| Analytics | `GET /api/optimization/{id}/parameter-importance\|sensitivity\|correlations\|interactions\|tradeoffs\|recommendations\|analyses`, `GET /api/analyses/{id}`, `POST\|GET /api/reports/{id}/analytics`, `POST\|GET /api/comparisons[/{id}]`, `GET /api/prompt-optimizers`, `POST /api/prompt-optimizers/select` | [ANALYTICS.md](ANALYTICS.md) |
+
+Tenancy: study, evaluation, job, analysis and comparison ids are tenant-checked (foreign ids
+answer 404; comparison bodies naming a foreign evaluation answer 404; `GET /api/comparisons` lists
+only the caller's). Applications, datasets, configurations, search spaces and baselines are
+**global to the deployment** (not tenant-scoped).
+
 ## Not in this API (yet)
 
-Dataset/search-space/configuration CRUD, connector management for external RAG systems and the
-analytics endpoints (parameter importance, recommendations) belong to the sibling tracks and are
-not part of this branch. Server-sent events / WebSocket progress streaming is not implemented:
-poll `GET /api/jobs/{id}` (the `progress` field updates after every trial).
+- Selecting a registered application, dataset or saved search space as the target of an
+  optimization study (`/api/optimization/start` and `/api/jobs/optimization` use the built-in
+  simulated application and dataset; `JobRequest` also lacks `max_consecutive_failures` and
+  `regression_config`).
+- A "list studies" endpoint, CORS middleware, server-sent events / WebSocket progress streaming
+  (poll `GET /api/jobs/{id}`; the `progress` field updates after every trial), PDF reports,
+  SSO/OIDC.
+- Connector use of the encrypted connection-settings store (connectors use `env:NAME` secrets).

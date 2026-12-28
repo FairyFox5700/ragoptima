@@ -367,7 +367,7 @@ export function BuilderScreen() {
             </Button>
             <p className="max-w-md text-xs text-muted-foreground">The backend runs a study synchronously and one at a time. Progress is shown on the Live Optimization screen.</p>
           </div>
-          <NotSupported id="b-schedule" label="Schedule / run in background" reason="No job queue exists (Celery/Redis not built); POST /api/optimization/start blocks until the study finishes." />
+          <NotSupported id="b-schedule" label="Schedule / run in background" reason="This builder calls POST /api/optimization/start, which blocks until the study finishes. Background jobs (POST /api/jobs/optimization, Celery/Redis or thread backend) exist in the backend but this screen is not wired to them yet." />
         </div>
       </form>
     </>

@@ -1,14 +1,16 @@
 # Connector guide
 
-A *connector* lets RAGOptima configure and query a RAG application. In this repository the
-contract is the framework-independent `RAGAdapter` ABC; the simulated legal RAG is the only
-shipped implementation. This guide covers what exists today (the contract, secrets handling,
-the safety rules an adapter must follow) and what is **not** built.
+A *connector* lets RAGOptima configure and query a RAG application. The contract is the
+framework-independent `RAGAdapter` ABC. Shipped implementations: the simulated legal RAG
+(`SyntheticRAGAdapter`), the declarative black-box HTTP adapter and the optional LangChain /
+LlamaIndex adapters. This guide covers the contract, secrets handling and the safety rules an
+adapter must follow; **[CONNECTORS.md](CONNECTORS.md)** documents the black-box spec, the egress
+policy and the application/connection-test endpoints.
 
-> **Scope note.** The black-box HTTP connector, SSRF allow-list, connection-test endpoints and
-> LangChain/LlamaIndex adapters are owned by a different work track and are **not in this
-> branch**. Sections marked *(planned)* describe the intended shape so the security
-> primitives built here (encrypted connection settings, audit, tenancy) line up with it.
+> **Scope note.** Two secret mechanisms exist and are not yet connected: connector definitions
+> reference `env:NAME` secrets (CONNECTORS.md), while section 2 below describes the platform's
+> Fernet-encrypted, tenant-scoped connection settings. Registered applications are not yet used as
+> the target of an optimization study.
 
 ## 1. The contract (`ragoptima.adapters.base.RAGAdapter`)
 
@@ -88,20 +90,24 @@ first key encrypts, all decrypt, `ragoptima secrets rotate` re-encrypts); tenant
 creation/deletion audited with field *names* only; decryption needs the key, so a database
 dump alone does not expose secrets. Requires the `manage` permission (admin role).
 
-## 3. Outbound safety *(planned - not built)*
+## 3. Outbound safety
 
-A connector that calls arbitrary URLs is an SSRF vector. When the HTTP connector lands it must:
+A connector that calls arbitrary URLs is an SSRF vector. The black-box HTTP connector
+(`ragoptima.connectors`) implements the controls below; see [CONNECTORS.md](CONNECTORS.md)
+(*Security model*) for the settings and [SECURITY.md](SECURITY.md) for the threat model:
 
 - resolve the hostname and **reject private, loopback, link-local and metadata-service
-  addresses** (IPv4 and IPv6, including after redirects), with an explicit per-tenant allow-list
-  for intentionally internal targets;
+  addresses** (IPv4 and IPv6), with a server-level allow-list / trusted-host list for
+  intentionally internal targets (`egress_*` settings; a connector definition cannot loosen them);
 - enforce connect/read timeouts, response-size limits and a bounded retry policy;
-- send credentials only to the allow-listed origin, never follow redirects to another origin;
-- run connection tests through the same code path as experiments, and write an audit event
-  (`connection.test`) with the target host but no secrets.
+- connect to the validated IP, never follow redirects, ignore environment proxies;
+- run connection tests through the same code path as experiments.
 
-None of this exists yet; today there are **no outbound connectors**, so there is no SSRF
-surface in this branch. Treat the first connector PR as security-sensitive.
+Not done: a per-tenant allow-list (the policy is global), a dedicated `connection.test` audit
+event (connection tests are recorded by the generic mutation audit and stored on the
+application), and network-level egress filtering (the guard is application level).
+Any *new* outbound connector must go through the same client and be reviewed as
+security-sensitive.
 
 ## 4. Testing a connector without the real service
 
@@ -115,10 +121,12 @@ surface in this branch. Treat the first connector PR as security-sensitive.
   into the connector's README under "Untested against the real service" - this repository does
   the same for Docker and for the optional RAGAS judge.
 
-## 5. Untested external integrations (this branch)
+## 5. Untested external integrations
 
 | Integration | Status |
 |---|---|
+| Black-box HTTP connector against a real RAG service | tested only against a local HTTP server |
+| LangChain / LlamaIndex adapters (extras) | tested with real `langchain-core` / `llama-index-core` objects, not a real LLM or vector store |
 | Docker image build / compose runtime | written, statically validated, **not run** (see DEVELOPMENT.md §6) |
 | OTLP export to a real collector | code path implemented; only in-memory exporters were exercised |
 | Redis behind TLS / ACLs, managed PostgreSQL (RDS, Cloud SQL) | not tested; plain local servers only |

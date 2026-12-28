@@ -240,6 +240,24 @@ class Platform:
             return items
         return [e for e in items if self.tenants.owner_of("evaluation", e["id"]) == p.tenant_id]
 
+    def require_evaluations(self, request: Request, *evaluation_ids: str) -> None:
+        """404 (not 403) when an evaluation named in a request body belongs to another tenant."""
+        p = self.principal(request)
+        if p.platform_admin or self.tenants is None:
+            return
+        for eid in evaluation_ids:
+            owner = self.tenants.owner_of("evaluation", eid)
+            if owner is not None and owner != p.tenant_id:
+                raise AuthError(404, "not_found", f"evaluation {eid!r} not found")
+
+    def visible_comparisons(self, request: Request, items: list[dict[str, Any]]
+                            ) -> list[dict[str, Any]]:
+        p = self.principal(request)
+        if p.platform_admin or self.tenants is None:
+            return items
+        return [c for c in items
+                if self.tenants.owner_of("comparison", c["comparison_id"]) == p.tenant_id]
+
     # ---------------------------------------------------------------- installation
     def install(self, app: FastAPI) -> None:
         app.state.platform = self

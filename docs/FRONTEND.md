@@ -4,6 +4,15 @@ Next.js 16 (App Router) · TypeScript (strict) · Tailwind 4 · shadcn-style pri
 Zod 4 · Recharts · React Flow (`@xyflow/react`). Lives in [`frontend/`](../frontend). Every number on screen is
 fetched from the backend; nothing result-like is hardcoded.
 
+> **Integration status (read first).** All 11 screens are built and tested, but they were written
+> against the *milestone-1* backend contract (health, capabilities, parameters/validate, demo
+> statistics, evaluations, optimization, reports, export). The backend has since gained the
+> connector/catalog ([CONNECTORS.md](CONNECTORS.md), [DATASETS.md](DATASETS.md)), analytics
+> ([ANALYTICS.md](ANALYTICS.md)) and job/platform ([API.md](API.md), [SECURITY.md](SECURITY.md))
+> endpoints. **No screen calls those yet**; the corresponding controls stay rendered as
+> "Not yet supported" with a reason that names the backend endpoint. Wiring them is the main
+> remaining frontend task (see *Gaps* at the end). Overview in [ARCHITECTURE.md](../ARCHITECTURE.md) section 11.
+
 ## Setup and commands (exact)
 
 Requires Node >= 20.9 (developed on 26.12.1) and a running backend (`ragoptima serve --port 8000`).
@@ -35,10 +44,10 @@ RAGOPTIMA_BIN=/path/to/ragoptima npx playwright test -c playwright.live.config.t
 
 | Mode | `NEXT_PUBLIC_API_URL` | Notes |
 |---|---|---|
-| Direct | `https://api.example.com` | The browser calls the API cross-origin, so the **backend must send CORS headers** for the UI origin. Milestone-1 `ragoptima serve` has no CORS middleware (see gaps). The CSP `connect-src` automatically allows this origin. |
-| Same-origin proxy | `/backend` + server env `API_PROXY_TARGET=http://127.0.0.1:8000` | Next rewrites `/backend/*` to the backend. No CORS needed; CSP stays `connect-src 'self'`. Used by the live e2e. |
+| Direct | `https://api.example.com` | The browser calls the API cross-origin, so the **backend must send CORS headers** for the UI origin. `ragoptima serve` has no CORS middleware (see gaps), so use this only behind a gateway that adds them. The CSP `connect-src` automatically allows this origin. |
+| Same-origin proxy (**default in `.env.example`**) | `/backend` + server env `API_PROXY_TARGET=http://127.0.0.1:8000` | Next rewrites `/backend/*` to the backend. No CORS needed; CSP stays `connect-src 'self'`. Used by the live e2e. |
 
-Optional backend `--api-key`: enter it under **API key** in the top bar. It is sent as `X-API-Key`, stored in
+Optional backend `--api-key` or a platform API key (`auth_mode=api_key`): enter it under **API key** in the top bar. It is sent as `X-API-Key`, stored in
 `sessionStorage` only, and never part of the build.
 
 ## Screens → real endpoints
@@ -57,10 +66,12 @@ Optional backend `--api-key`: enter it under **API key** in the top bar. It is s
 | Recommendations | `/recommendations?study=` | `GET /api/reports/{id}`, `POST /api/optimization/{id}/export` |
 | Reports | `/reports?study=` | `GET /api/reports/{id}` |
 
-Visible controls the backend cannot serve are rendered as focusable, `aria-disabled` buttons with a **Not yet supported**
+Visible controls the screen cannot serve are rendered as focusable, `aria-disabled` buttons with a **Not yet supported**
 badge and a visible reason; they never fire a request: register application, dataset import/browse, save configuration
-version, background scheduling, pause/resume/cancel, model-based parameter importance (fANOVA/SHAP), ranked
-next-experiment suggestions, apply-to-production, server-rendered PDF.
+version, background scheduling, pause/resume/cancel, model-based parameter importance, ranked next-experiment
+suggestions, apply-to-production (never, by design), server-rendered PDF. Apart from apply-to-production and PDF the
+backend now has an endpoint for each (see *Gaps*); the screens are just not wired to them yet. All of this applies
+equally with platform auth on: enter a key in the top bar (`X-API-Key`).
 
 ### Demo mode
 
@@ -89,14 +100,34 @@ serialises optimizations, so this is unambiguous), and polls `/api/optimization/
   `e2e/fixtures/*.json` are payloads **recorded from a real backend 0.1.0** and are the mocked contract for isolated tests.
 * Light theme only (no dark mode yet).
 
-## API gaps found (documented; backend not modified)
+## Gaps (backend and frontend)
 
-1. **No CORS middleware** in `ragoptima.api.app`: a direct cross-origin `NEXT_PUBLIC_API_URL` needs backend CORS or a reverse proxy; the `/backend` rewrite avoids it.
+Re-assessed against the merged backend. **Still true:**
+
+1. **No CORS middleware** in `ragoptima.api.app`: a direct cross-origin `NEXT_PUBLIC_API_URL` needs a gateway that adds CORS; the `/backend` rewrite avoids it (now the `.env.example` default).
 2. **No "list studies" endpoint** (`Repository.list_studies` exists but is not exposed): the UI remembers study ids in `localStorage` and verifies them with `GET /api/optimization/{id}`.
-3. **Synchronous start, no progress/stream, no pause/resume/cancel endpoints** (workaround above).
-4. **No applications, dataset (upload / list cases / versions), search-space or configuration-version endpoints**; only `/api/datasets/demo/statistics`.
-5. **No parameter-importance or recommendation endpoints**; Parameter Insights is descriptive client-side statistics (Spearman / level means) and says so.
-6. **Metric naming mismatch:** `/comparison` is keyed by per-case names (`latency_ms`, `cost`, `*_tokens`) while regressions/aggregates use `p95_latency_ms`, `cost_per_query`. The UI maps them (`REGRESSION_ALIASES`). Paired-comparison means can differ slightly from aggregate holdout means (only paired, non-null cases).
-7. **Metric catalog / directions are not exposed by the API**; the UI keeps a static label/direction table for known metric ids (unknown ids default to "higher is better").
-8. `GET /api/evaluations` is oldest-first with `limit <= 200`, so study discovery reads the newest page via `offset`.
-9. Reports are JSON only (no PDF); the UI offers browser print and a JSON download of the fetched report.
+3. **`POST /api/optimization/start` is synchronous with no progress stream**; the Live screen uses it, with the polling workaround above. Studies can only run in the background via `POST /api/jobs/optimization` (not used by the UI).
+4. **Metric naming mismatch:** `/comparison` is keyed by per-case names (`latency_ms`, `cost`, `*_tokens`) while regressions/aggregates use `p95_latency_ms`, `cost_per_query`. The UI maps them (`REGRESSION_ALIASES`). Paired-comparison means can differ slightly from aggregate holdout means (only paired, non-null cases).
+5. `GET /api/evaluations` is oldest-first with `limit <= 200`, so study discovery reads the newest page via `offset`.
+6. Reports are JSON only (no PDF); the UI offers browser print and a JSON download of the fetched report.
+7. **Optimization studies cannot target registered applications / imported datasets / saved search spaces** (backend), so even a wired Applications or Dataset screen could not run a study on them yet.
+
+**Backend endpoints that now exist but no screen uses (frontend wiring gaps):**
+
+| Missing in the UI | Backend endpoint(s) | Screen |
+|---|---|---|
+| register / test / preview applications | `/api/applications`, `…/test-connection`, `…/preview-request`, `/api/connectors/types` | Applications |
+| dataset import, versions, cases, quality | `/api/datasets/*` | Dataset Studio |
+| save configuration versions, diff, history | `/api/configurations`, `…/versions`, `…/diff` | Configuration Studio |
+| search-space CRUD | `/api/search-spaces` | Experiment Builder |
+| background jobs, pause / resume / cancel | `/api/jobs/*` | Experiment Builder, Live |
+| parameter importance, sensitivity, recommendations | `/api/optimization/{id}/parameter-importance`, `…/recommendations`, … | Parameter Insights, Recommendations |
+| comparisons, regression config | `/api/comparisons` | Comparison Studio |
+| metric / evaluator catalog (static label table is used instead) | `/api/metrics`, `/api/evaluators` | all |
+
+**Contract note (fixed during integration QA):** `GET /api/configurations/parameters` became a paginated
+envelope (`{total, limit, offset, items}`) in the merged backend. `ParameterList` in `schemas.ts` accepts both the
+old bare array (recorded fixtures) and the envelope, and the client requests `?limit=200`. The other fifteen
+endpoints the UI uses were re-checked against payloads dumped from the merged backend and parse unchanged.
+The recorded fixtures in `e2e/fixtures` are from backend 0.1.0 before the merge; the live e2e
+(`playwright.live.config.ts`) was **not** re-run against the merged backend.

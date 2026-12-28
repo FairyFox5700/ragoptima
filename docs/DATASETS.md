@@ -59,8 +59,15 @@ grouping to mean anything.
 * Default case listing returns `train` + `validation` (+ unassigned) and reports how many holdout
   cases are hidden.
 * `partition=holdout`, reading a single holdout case, or exporting holdout all need
-  `reveal_holdout=true` **and** a `reason` (>= 5 chars); each is written to `audit_events`
-  (`GET /api/audit?kind=dataset.holdout_revealed`). Without them: `403 holdout_protected`.
+  `reveal_holdout=true` **and** a `reason` (>= 5 chars); each is written to `catalog_audit_events`
+  (`GET /api/audit?kind=dataset.holdout_revealed`, `manage` permission; separate from the platform's
+  hash-chained `audit_events`, which additionally records the HTTP request itself). Without them: `403 holdout_protected`.
 * `POST /api/baselines` refuses `partition=holdout`; the optimizer service keeps its separate
   one-time holdout access.
-* The audit trail records *what* and *why*, not *who* (no user model yet).
+* The audit trail records *what* and *why*; with platform auth enabled the *who* is in the
+  platform audit event for the same request (`audit_events`), but the catalog event itself has no actor.
+
+Datasets are global to a deployment (not tenant-scoped); see [SECURITY.md](SECURITY.md) section 4. Related:
+[API.md](API.md), [EVALUATION_GUIDE.md](EVALUATION_GUIDE.md), [CONNECTORS.md](CONNECTORS.md),
+[FRONTEND.md](FRONTEND.md) (the Dataset Studio screen is not wired to these endpoints yet). An
+imported dataset cannot yet be selected as the target of an optimization study.

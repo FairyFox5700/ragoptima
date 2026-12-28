@@ -6,7 +6,11 @@ How RAGOptima talks to an existing RAG application. Everything here is implement
 
 Limits first: connectors are used for connection tests, request previews, capability discovery,
 configuration / search-space validation and baseline evaluations. Driving a full optimization study
-against a registered application is Phase 5 and is **not** wired yet.
+(`/api/optimization/start`, `/api/jobs/optimization`) against a registered application is **not**
+wired: the orchestration layer (Celery/Redis jobs, now merged) still runs studies against the
+built-in simulated application and dataset. Related guides: [CONNECTOR_GUIDE.md](CONNECTOR_GUIDE.md)
+(the `RAGAdapter` contract), [SECURITY.md](SECURITY.md), [DATASETS.md](DATASETS.md),
+[API.md](API.md) and [ARCHITECTURE.md](../ARCHITECTURE.md) section 9.1.
 
 ## Application types
 
@@ -104,8 +108,9 @@ definition cannot loosen it):
 
 Per request: resolve -> every address must pass -> connect to the validated IP (Host/SNI kept) ->
 no redirects, no env proxies, no compression -> size and time limits. Details and test coverage:
-ARCHITECTURE.md section 9. Secrets are `env:NAME` references only (no inline secrets are accepted and
-no encrypted store exists); resolved values are scrubbed from error messages.
+ARCHITECTURE.md section 9.1. Secrets are `env:NAME` references only (no inline secrets are accepted); the
+Fernet-encrypted connection-settings store of the platform layer (CONNECTOR_GUIDE.md section 2) is a separate
+mechanism that connectors do not read yet. Resolved values are scrubbed from error messages.
 
 Known limits: the guard is application-level (use network egress filtering too); a pooled connection
 is reused per adapter instance (one host per adapter); `Retry-After` HTTP-dates are ignored (numeric

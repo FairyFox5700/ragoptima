@@ -32,6 +32,13 @@ describe("contract: schemas accept payloads recorded from the real backend", () 
     expect(() => schema.parse(payload)).not.toThrow();
   });
 
+  it("GET /api/configurations/parameters: the paginated envelope of the merged backend parses to the same array", () => {
+    const params = ParameterList.parse(fx.parameters);
+    const page = { total: params.length, limit: 50, offset: 0, sort: "dependency_order", order: "asc",
+      items: params.map((p) => ({ ...p, source: "builtin", dependents: [], constraints: [], grid_size_hint: 3 })) };
+    expect(ParameterList.parse(page)).toEqual(params);
+  });
+
   it("rejects a drifted payload", () => {
     expect(Health.safeParse({ ...fx.health, version: 3 }).success).toBe(false);
     expect(Study.safeParse({ ...fx.study, n_trials: "6" }).success).toBe(false);

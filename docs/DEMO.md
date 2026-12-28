@@ -125,4 +125,5 @@ not match its hash"}`.
   trials within a study are sequential, and a trial in flight cannot be interrupted mid-run.
 - Docker artefacts are statically validated only; the equivalent topology was run as local
   processes against real PostgreSQL 16 and Redis.
-- No frontend in this branch: use the API (`/docs`) or the CLI.
+- The Next.js frontend ([FRONTEND.md](FRONTEND.md)) is separate from these demos and is wired
+  only to the milestone-1 endpoints; the demos here use the API (`/docs`) or the CLI.

@@ -218,4 +218,9 @@ CLI (`docs/analytics_output_sample.txt` is real output from a 30-trial TPE demo 
   independent.
 * Interactions: pairs only, capped at 8 parameters; the random-forest surrogate is small and
   depth-limited.
-* DSPy is a seam only; PostgreSQL is untested; execution remains sequential.
+* DSPy is a seam only. The analytics tables exist in the PostgreSQL migration (`0003`, verified by
+  the PostgreSQL migration tests), but the analytics endpoints themselves were only exercised on
+  SQLite. Execution remains sequential. Analytics results are tenant-isolated through their study
+  (see [SECURITY.md](SECURITY.md)).
+* The Parameter Insights and Recommendations screens of the frontend do not call these endpoints
+  yet ([FRONTEND.md](FRONTEND.md)); see also [API.md](API.md) and [OPTIMIZATION_GUIDE.md](OPTIMIZATION_GUIDE.md).

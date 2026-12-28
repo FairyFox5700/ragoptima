@@ -11,6 +11,8 @@ __pycache__
 .coverage
 htmlcov
 tests
+frontend
+scripts
 docs
 *.md
 !README.md

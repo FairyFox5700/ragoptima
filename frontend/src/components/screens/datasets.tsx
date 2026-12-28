@@ -110,8 +110,8 @@ function Body({ d }: { d: DatasetStats }) {
           <CardTitle>Import and versioning</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-4 md:grid-cols-2">
-          <NotSupported id="ds-import" label="Import CSV / JSON / JSONL" reason="No dataset upload endpoint exists; the backend only exposes statistics of its built-in synthetic dataset." />
-          <NotSupported id="ds-cases" label="Browse and edit cases" reason="The API returns aggregates only (no case listing). Holdout cases are deliberately never exposed to the optimization side." />
+          <NotSupported id="ds-import" label="Import CSV / JSON / JSONL" reason="The backend serves POST /api/datasets/import (CSV/JSON/JSONL), but this screen is not wired to it yet; it only shows statistics of the built-in synthetic dataset. See docs/DATASETS.md." />
+          <NotSupported id="ds-cases" label="Browse and edit cases" reason="GET /api/datasets/{id}/cases exists, but this screen is not wired to it yet and shows aggregates only. Holdout cases are deliberately never exposed to the optimization side." />
         </CardContent>
       </Card>
     </div>

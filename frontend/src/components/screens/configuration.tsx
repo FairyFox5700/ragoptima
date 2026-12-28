@@ -178,7 +178,7 @@ function Studio({ params, unsupported }: { params: Parameter[]; unsupported: Set
           </CardContent>
         </Card>
 
-        <NotSupported id="save-config" label="Save configuration version" reason="The backend has no configuration-version endpoints. Configurations are stored only as immutable snapshots inside optimization studies." />
+        <NotSupported id="save-config" label="Save configuration version" reason="The backend serves POST /api/configurations and /api/configurations/{id}/versions (see docs/API.md), but this screen is not wired to them yet; it only validates a configuration." />
       </aside>
     </div>
   );

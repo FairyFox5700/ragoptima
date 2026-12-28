@@ -134,7 +134,7 @@ export function createApiClient(opts: ApiClientOptions) {
     baseUrl: base,
     health: (o?: RequestOptions) => request("GET", "/health", Health, o),
     capabilities: (o?: RequestOptions) => request("GET", "/api/application/capabilities", Capabilities, o),
-    parameters: (o?: RequestOptions) => request("GET", "/api/configurations/parameters", ParameterList, o),
+    parameters: (o?: RequestOptions) => request("GET", "/api/configurations/parameters?limit=200", ParameterList, o),
     validateConfig: (values: ConfigValues, o?: RequestOptions) =>
       request("POST", "/api/configurations/validate", ValidateResponse, { body: { values }, ...o }),
     datasetStatistics: (o?: RequestOptions) => request("GET", "/api/datasets/demo/statistics", DatasetStats, o),
