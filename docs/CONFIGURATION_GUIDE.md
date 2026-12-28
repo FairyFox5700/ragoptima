@@ -33,6 +33,13 @@ milestone-1 local behaviour: **inline execution, no authentication, SQLite**.
 | `RAGOPTIMA_BOOTSTRAP_ADMIN_KEY` | `unset` | Static platform-admin key for first-time setup / automation; prefer minting DB keys and rotating this |
 | `RAGOPTIMA_KEY_HASH_SECRET` | `(secret)` | Server-side secret (HMAC) for stored API-key hashes. **Startup is refused with auth on while this is the default/placeholder.** Changing it invalidates all DB keys |
 | `RAGOPTIMA_ENCRYPTION_KEYS` | `unset` | Comma-separated Fernet keys for connection secrets; the first encrypts, all decrypt (rotation). `ragoptima secrets generate-key` |
+| `RAGOPTIMA_CORS_ALLOWED_ORIGINS` | empty (CORS **off**) | Comma-separated explicit origins (`https://studio.example.com`; scheme + host[:port], no wildcard, no path - invalid values refuse startup). Only listed origins get CORS headers; preflights are answered without credentials |
+| `RAGOPTIMA_CORS_ALLOW_CREDENTIALS` | `False` | Send `Access-Control-Allow-Credentials: true` (cookies/Authorization from the browser). The API authenticates with `X-API-Key`/Bearer headers, so you normally leave this off |
+| `RAGOPTIMA_CORS_MAX_AGE_SECONDS` | `600` | Preflight cache lifetime |
+| `RAGOPTIMA_EGRESS_ALLOW_PRIVATE_NETWORKS` | `False` | Connector egress policy for **workers** (the API also accepts `ragoptima serve --egress-*`; both sources are combined). Allow loopback/RFC1918 targets |
+| `RAGOPTIMA_EGRESS_ALLOW_INSECURE_HTTP` | `False` | Allow `http://` connector targets |
+| `RAGOPTIMA_EGRESS_ALLOWED_HOSTS` / `_TRUSTED_INTERNAL_HOSTS` / `_ALLOWED_PORTS` | empty | Comma-separated host allow-list, hosts exempt from the private-network check, port allow-list |
+| `RAGOPTIMA_CONNECTOR_ENV_ALLOWLIST` | `unset` | Which `env:NAME` secret references connectors may use (comma-separated exact names or `PREFIX*`). Unset: any variable except `RAGOPTIMA_*` (the platform's own secrets are never referencable) |
 | `RAGOPTIMA_RATE_LIMIT_ENABLED` | `True` | Per-credential/IP rate limiting (health endpoints exempt) |
 | `RAGOPTIMA_RATE_LIMIT_PER_MINUTE` | `600` | Sustained requests/min per key (or per IP when unauthenticated) |
 | `RAGOPTIMA_RATE_LIMIT_BURST` | `60` | Token-bucket burst (local limiter). With Redis configured a fixed 60 s window of `per_minute` is used instead, shared by all API replicas |

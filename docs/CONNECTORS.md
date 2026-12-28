@@ -108,9 +108,23 @@ definition cannot loosen it):
 
 Per request: resolve -> every address must pass -> connect to the validated IP (Host/SNI kept) ->
 no redirects, no env proxies, no compression -> size and time limits. Details and test coverage:
-ARCHITECTURE.md section 9.1. Secrets are `env:NAME` references only (no inline secrets are accepted); the
-Fernet-encrypted connection-settings store of the platform layer (CONNECTOR_GUIDE.md section 2) is a separate
-mechanism that connectors do not read yet. Resolved values are scrubbed from error messages.
+ARCHITECTURE.md section 9.1. Secrets are references, never values (inline secrets are rejected):
+
+| reference | resolves to |
+|---|---|
+| `env:NAME` | the server's environment variable `NAME`. Variables starting with `RAGOPTIMA_` (the platform's own keys and database URL) can never be referenced; `RAGOPTIMA_CONNECTOR_ENV_ALLOWLIST` (exact names or `PREFIX*`) restricts the rest |
+| `conn:NAME#KEY` | field `KEY` of the encrypted connection settings `NAME` (`PUT /api/connection-settings/NAME`) of **the tenant that owns the application** - never another tenant's. Needs `RAGOPTIMA_ENCRYPTION_KEYS` |
+
+```json
+"auth": {"type": "bearer", "secret_ref": "conn:prod-rag#api_key"}
+```
+
+References are resolved just-in-time when the adapter connects; plaintext is never returned, stored
+in the application, previewed (`***`), audited or written to an error message (resolved values are
+scrubbed). A missing connection, field or key produces an error that names the reference only.
+The same resolver is used by connection tests, baselines and optimization studies/jobs, including
+in Celery workers (which read `RAGOPTIMA_*` and the database; their egress policy comes from
+`RAGOPTIMA_EGRESS_*`).
 
 Known limits: the guard is application-level (use network egress filtering too); a pooled connection
 is reused per adapter instance (one host per adapter); `Retry-After` HTTP-dates are ignored (numeric

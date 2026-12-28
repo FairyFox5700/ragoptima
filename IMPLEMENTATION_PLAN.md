@@ -61,9 +61,10 @@ documented as limitations rather than tuned until they passed.
 | Datasets | Immutable numbered versions, CSV/JSON/JSONL import with per-row errors, formula-injection-safe export, stratified partitioning, exact/near-duplicate/group leakage checks, statistics and quality report, audited holdout reveal |
 | Evaluator catalog | Evaluator and metric metadata endpoints, baselines on train/validation (never holdout), unknown token usage -> undefined cost |
 
-Open: studies cannot yet target registered applications, imported datasets or saved search
-spaces; connectors cannot read the encrypted connection-settings store; per-tenant egress
-allow-lists; evaluator reliability (judge calibration, human review, disagreement reports);
+Delivered in the backend-integration pass: studies and jobs can target registered applications,
+imported dataset versions and saved search-space versions (explicit optional ids; capability
+and configuration validation before any trial); connectors read the tenant's encrypted
+connection settings (`conn:NAME#KEY`; `env:NAME` kept). Open: per-tenant egress allow-lists; evaluator reliability (judge calibration, human review, disagreement reports);
 the remaining ~27 registry parameters of the original spec.
 
 ## Analytics (phases 6-7)
@@ -84,7 +85,7 @@ Open: DSPy integration; PostgreSQL run of the analytics endpoints; a multi-algor
 | Item | Delivered | Evidence |
 |---|---|---|
 | Phase 5 orchestration | Celery + Redis backend, thread and inline fallbacks; idempotent jobs; bounded global/per-tenant concurrency; retries with backoff; pause/resume/cancel; per-trial checkpoint; lease-based crash recovery; status APIs | `test_orchestration*.py`, `test_celery_integration.py` (real Redis), `test_full_stack_e2e.py` (SIGKILL) |
-| Phase 9 persistence | Alembic migrations 0001-0003 (SQLite + PostgreSQL 16; 24 tables), psycopg 3 driver, drift guard | `test_migrations.py`, `test_integration_postgres.py` (real PG16) |
+| Phase 9 persistence | Alembic migrations 0001-0004 (SQLite + PostgreSQL 16; 24 tables; 0003 frozen explicit DDL, 0004 catalog tenancy), psycopg 3 driver, drift guard | `test_migrations.py`, `test_integration_postgres.py` (real PG16) |
 | Phase 9 security | API keys, RBAC, tenant isolation (studies, evaluations, jobs, analyses, comparisons), rate limiting (local + Redis), Fernet-encrypted connection settings, hash-chained audit trail, PII redaction + retention seams | `test_security.py`, `test_platform_api.py`, `test_integration_all_domains.py` |
 | Phase 9 observability | OpenTelemetry traces + metrics, structured logs, `/health/live`, `/health/ready` | `test_platform_api.py`, `test_platform_misc.py` |
 | Phase 9 CI/infra | Compose (api, worker, beat, postgres, redis, migrate; profiles, health checks), GitHub Actions (lint, mypy, migrations on PG, tests+coverage, stack smoke, docker, frontend lint/typecheck/test/build/audit, pip-audit, bandit, Trivy, gitleaks, CodeQL), Dependabot | `test_compose.py`, `scripts/smoke_stack.py` |
@@ -92,8 +93,9 @@ Open: DSPy integration; PostgreSQL run of the analytics endpoints; a multi-algor
 
 Open: build/run the Docker image on a real daemon (the CI `docker` job is the first real test);
 run the OTLP exporter against a real collector; SSO/OIDC; database row-level security;
-tenant-scoped catalog records; SSE/WebSocket progress streaming; parallel trials inside one
-study; freezing migration `0003` into explicit DDL before the next schema change.
+SSE/WebSocket progress streaming; parallel trials inside one study; per-tenant egress
+allow-lists. (Tenant-scoped catalog records and the frozen `0003` landed in the backend
+integration pass below.)
 
 ## Frontend (phase 8)
 
@@ -105,11 +107,38 @@ checks, Vitest unit tests and Playwright e2e (mocked backend; a live-backend con
 Open (largest remaining gap): wire the screens to the endpoints that landed afterwards -
 applications/connectors, datasets, configuration versions, search spaces, jobs with
 pause/resume/cancel, analytics and recommendations, comparisons, metric catalog - and re-run the
-live e2e against the merged backend. Also: backend CORS (or keep the `/backend` proxy), a "list
-studies" endpoint, progress streaming, dark theme, a frontend Docker image, Playwright in CI.
+live e2e against the merged backend. The backend now offers optional CORS
+(`RAGOPTIMA_CORS_ALLOWED_ORIGINS`) and `GET /api/optimization` (tenant-scoped list of studies);
+still open: wiring the UI to them, progress streaming, dark theme, a frontend Docker image,
+Playwright in CI.
 See [docs/FRONTEND.md](docs/FRONTEND.md).
 
-## Integration QA pass (this change set)
+## Backend integration pass: registered targets, catalog tenancy, secrets, CORS
+
+TDD in vertical slices (tests in `tests/test_registered_targets.py`, `test_catalog_tenancy.py`,
+`test_connection_secrets.py`, `test_cors.py`, `test_list_studies.py`, `test_migrations.py`,
+`test_integration_postgres.py`). Mutation check: with the tenant filters of
+`CatalogRepository` disabled, 8 of the tenancy tests fail (so they do detect a leak).
+
+| Gap | Delivered |
+|---|---|
+| Studies/jobs only on the demo | Optional ids `application_id`, `dataset_id`/`dataset_version`, `search_space_id`/`search_space_version` on `POST /api/optimization/start` and `POST /api/jobs/optimization`; demo defaults unchanged when omitted. Resolution through the caller's tenant catalog; versions pinned at job submit; workers resolve per job tenant |
+| Honest capability handling | Search-space parameters the application does not support (or that need infrastructure changes) are refused with the reason before any query; base configuration validated by the adapter; dataset needs train/validation/holdout; saved space must match the application; re-index caveats recorded as study warnings; unreachable application -> 502; failed baseline fails the study before any trial; `max_cost`-only budget refused when cost is undefined |
+| Partition protocol on registered data | Unchanged service logic: optimizer feedback on train, validation selects, holdout evaluated once (winner + baseline) - verified on the wire against a local HTTP server |
+| Secrets | `conn:NAME#KEY` resolved from the tenant's own encrypted connection settings; `env:NAME` kept, platform `RAGOPTIMA_*` variables never resolvable, optional allow-list; no plaintext in responses, previews, test results, audit or errors |
+| Studies list | `GET /api/optimization` (tenant-scoped, filters, sort, pagination; platform admin sees all) |
+| CORS | Off by default; explicit origins only (wildcards rejected at startup); credentials opt-in |
+| Catalog tenancy | `tenant_id` + per-tenant names for applications, datasets, search spaces, configuration metadata, custom parameters/constraints, catalog audit; baselines/evaluations via ownership rows; built-in demo records shared and read-only; study ownership registered at creation (also for failed sync studies) |
+| Migrations | `0003` frozen to explicit DDL (a test forbids ORM imports); `0004` adds tenancy with backfill; verified on SQLite and PostgreSQL 16 |
+
+Also: `JobRequest` gained `max_consecutive_failures` and `regression_config`; analytics resolve the
+registry recorded in the study (registered applications own their parameter set).
+
+Open after this pass: UI wiring; per-tenant egress allow-lists; Celery workers have no
+LangChain/LlamaIndex factories; registered-target studies were exercised against a local fake
+HTTP service only; the full backend suite was again not run (30+ minutes).
+
+## Integration QA pass (previous change set)
 
 Found and fixed: cross-tenant read of `/api/analyses/{id}` and `/api/comparisons/{id}` (and
 comparison creation/listing across tenants); the frontend's parameter schema rejecting the merged

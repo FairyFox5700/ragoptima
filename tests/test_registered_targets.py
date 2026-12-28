@@ -116,7 +116,7 @@ def test_registered_blackbox_study_end_to_end_respects_the_partition_protocol(en
     # 5. analytics work with the application's own registry
     imp = env.c.get(f"/api/optimization/{res['study_id']}/parameter-importance",
                     headers=h(env.keys.op_a), params={"min_samples": 5})
-    assert imp.status_code in (200, 400), imp.text  # 400 = honest "too few trials", never 500
+    assert imp.status_code == 200, imp.text
 
 
 def test_background_job_runs_against_registered_targets(env):
@@ -292,3 +292,46 @@ def test_demo_defaults_are_unchanged_and_record_no_target(env):
              ["items"] if s["name"] == "demo-legal-rag")})
     assert r2.status_code == 200, r2.text
     assert r2.json()["simulated"] is True
+
+
+# ----------------------------------------------------------------------------- worker process
+def test_worker_process_resolves_targets_from_settings_and_database_alone(tmp_path):
+    """A Celery worker has no API app and no overrides: its egress policy comes from
+    ``RAGOPTIMA_EGRESS_*``, its credential from the encrypted store, its tenancy from the job."""
+    from cryptography.fernet import Fernet
+
+    from ragoptima.api.platform import JobRequest
+    from ragoptima.optimization.search_space import SearchSpace
+    from ragoptima.orchestration.manager import Actor
+    from ragoptima.orchestration.runtime import build_runtime
+    from ragoptima.settings import PlatformSettings
+    from ragoptima.targets import TargetSelection
+
+    server = start_server()
+    key = Fernet.generate_key().decode()
+    egress = {"egress_allow_private_networks": True, "egress_allow_insecure_http": True}
+    try:
+        with running_stack(tmp_path, platform={"encryption_keys": key, **egress}) as st:
+            env = SimpleNamespace(**vars(st), server=server)
+            t = setup_tenant(env, env.keys.admin_a)
+            ps = PlatformSettings(execution_backend="inline", encryption_keys=key,
+                                  job_retry_backoff_seconds=0, **egress)
+            worker = build_runtime(ps, db=st.app.state.service.repo.db, data_dir=tmp_path)
+            sel = TargetSelection(**ids(t), dataset_version=1, search_space_version=1)
+            spec = JobRequest(**{**START, "max_trials": 4}, **ids(t)).to_spec(
+                sel, SearchSpace.model_validate(t.space["definition"]))
+            env.server.requests.clear()
+            job, _ = worker.manager.submit(Actor(id="w", tenant_id="acme"), spec, None)
+            done = worker.store.get(job["id"])
+            assert done["status"] == "succeeded", done
+            assert done["result"]["simulated"] is False and queries(env.server)
+            # the same job for another tenant: the ids simply do not exist there (permanent)
+            env.server.requests.clear()
+            spec_b = JobRequest(**START, **ids(t)).to_spec(
+                sel, SearchSpace.model_validate(t.space["definition"]))
+            job_b, _ = worker.manager.submit(Actor(id="w", tenant_id="globex"), spec_b, None)
+            failed = worker.store.get(job_b["id"])
+            assert failed["status"] == "failed" and failed["attempt"] == 1, failed
+            assert "not found" in failed["error"] and queries(env.server) == []
+    finally:
+        server.stop()

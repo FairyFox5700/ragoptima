@@ -134,8 +134,49 @@ expensive on a real application - the registry flags them (`requires_reindex`).
 - Parameter-importance analysis, sensitivity plots and the recommendation engine are not part of
   this branch.
 
+## Optimizing a registered application
+
+By default a study targets the built-in simulated application and dataset. To optimize your own
+application, add explicit ids (all optional, all must belong to your tenant; omit them all for the
+demo):
+
+| field | meaning |
+|---|---|
+| `application_id` | a registered application (`POST /api/applications`); default `demo` |
+| `dataset_id`, `dataset_version` | an imported dataset and an immutable version (default: its current version); default `demo` |
+| `search_space_id`, `search_space_version` | a saved search space and version, instead of an inline `search_space` (giving both is a 400) |
+
+Both `POST /api/optimization/start` and `POST /api/jobs/optimization` accept them. A job pins the
+dataset and search-space *versions* when it is submitted, so later edits do not change a queued
+job; the worker resolves the ids again for the job's own tenant.
+
+What happens, in order, before the first trial is paid for:
+
+1. ids are resolved in your tenant (anything else -> `404`);
+2. the application is built through the secure connector adapter (egress policy, credentials from
+   `env:` / `conn:` secret references), connected, its capabilities *discovered* and its health
+   checked (`502 application_unreachable` if it cannot answer);
+3. the search space is validated against what the application really supports: a parameter it
+   does not map, one that needs an infrastructure change, or one that is unknown is refused with
+   the reason (`400`) - nothing is "tried" and silently ignored. Re-index parameters are allowed
+   but the study records the caveat (RAGOptima sends them; the application must re-index itself);
+4. the baseline configuration must be accepted by the adapter; the dataset version needs cases in
+   `train`, `validation` and `holdout`; a saved search space linked to another application is
+   refused (`422`);
+5. the baseline is evaluated on train. If the application cannot answer it, the study fails
+   before any trial (`502`, status `failed`). If it reports no token usage its cost is undefined,
+   so a budget whose only hard limit is `max_cost` is refused - add `max_trials` or `max_seconds`.
+
+Then the usual protocol runs unchanged: the optimizer is fed by **train** only, the shortlist is
+re-evaluated on **validation** and the winner is picked there, and the **holdout** is evaluated
+exactly once (winner and baseline). The study spec stores `resolved`: the application and its
+definition hash, dataset id/version/hash, search-space id/version/hash, the registry the
+application owns, its capabilities and the warnings - so the study is reproducible and analytics
+use the application's own parameter set. Measurements are labelled live (`simulated: false`)
+unless the application itself is simulated.
+
 ## See also
 
 - Post-run analysis (parameter importance, sensitivity, trade-offs, recommendations, prompt-optimizer seam): [ANALYTICS.md](ANALYTICS.md). Analytics read train-partition trials only and never feed back into the optimizer.
-- Saved search spaces (`/api/search-spaces`) are catalog records: they can be validated and versioned, but `optimization/start` and `jobs/optimization` still take an inline search space or `"demo"` ([API.md](API.md)).
+- Saved search spaces (`/api/search-spaces`) can be the target of a study: pass `search_space_id` (and optionally `search_space_version`) instead of an inline `search_space` ([API.md](API.md)).
 - Screens for starting and watching studies: [FRONTEND.md](FRONTEND.md).

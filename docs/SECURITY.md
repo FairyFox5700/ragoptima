@@ -24,7 +24,9 @@ tooling.
 > **Merged-domain note.** The black-box HTTP connector (outbound requests) is built and guarded by
 > a server-level egress policy (private/loopback/link-local/metadata addresses blocked by default,
 > https only by default, no redirects, size/time limits). Catalog records (applications, datasets,
-> configurations, search spaces, baselines) are **not** tenant-scoped (section 4).
+> configurations, search spaces, custom parameters/constraints, baselines, catalog audit) are
+> tenant-scoped (section 4); connector credentials come from the tenant's own encrypted
+> connection settings or an allow-listed environment variable (section 6).
 
 ```mermaid
 flowchart LR
@@ -91,17 +93,47 @@ Separation of duties: an `operator` can run experiments but cannot export; expor
 - Verified by `tests/test_platform_api.py` (jobs, studies, reports, evaluations, keys,
   connection settings, audit) and `tests/test_security.py`.
 
-Limits: reference endpoints that are not tenant-specific (parameter registry, capabilities, the
-demo dataset statistics) are shared; the simulated application is one shared instance. Analysis
+### Catalog tenancy
+
+Applications, datasets (and their cases), configurations, search spaces, custom
+parameters/constraints, baselines and the catalog audit trail carry the owning tenant
+(`tenant_id`; migration `0004`). Rules, all enforced in `CatalogRepository` (a tenant-bound
+repository - there is no unscoped access path from the API or the workers):
+
+- **Read** = the tenant's own rows plus the *built-in* demo records (reserved tenant `_builtin`).
+  **Write** = the tenant's own rows only. A foreign record is indistinguishable from a missing
+  one: 404 for read, update, delete, versions, export, duplicate, test-connection, preview,
+  capabilities, derive, diff and as a *reference* (a search space or configuration naming another
+  tenant's application, a study naming another tenant's dataset, a baseline using another tenant's
+  configuration). Listings never contain foreign rows; `in use` checks and their `details` only
+  count and name the tenant's own studies.
+- Names are unique **per tenant** (two tenants may both have `my-dataset`); custom parameters and
+  constraints are per tenant, so one tenant can neither add parameters to another's registry nor
+  make another tenant's configurations invalid.
+- Configuration snapshots are immutable, content-like rows; they are reachable only through their
+  owner: the catalog metadata row, else the study or evaluation they were created for (winner and
+  baseline snapshots belong to the study's tenant). Dataset content is shared by hash across
+  tenants but is only reachable through an owned dataset record.
+- Baseline evaluations are owned through `resource_owners`, the same table the request guard
+  reads, so `GET /api/baselines/{id}` is checked twice (guard and service).
+- Study ownership is registered when the study is created (also for sync studies that later
+  fail); studies/jobs resolve their target ids through the tenant's catalog view - in the API
+  *and* in workers - so a forged job spec cannot name another tenant's records (verified).
+- The holdout-reveal audit (`catalog_audit_events`) and `GET /api/audit` are per tenant.
+- Existing rows (pre-`0004`) belong to the `default` tenant; the built-in demo records move to
+  `_builtin`. A platform admin has no cross-tenant catalog access (it does see all studies in
+  `GET /api/optimization`, like it already did for evaluations).
+
+Limits: reference endpoints that are not tenant-specific (the built-in parameter registry,
+capabilities of the demo, the demo dataset statistics) are shared; the simulated application is
+one shared instance. Application connection tests and studies make outbound requests under the
+server's single egress policy (no per-tenant allow-list - see section 6 for credentials). Analysis
 (`/api/analyses/{id}`) and comparison (`/api/comparisons/{id}`) ids are resolved to their study /
 baseline evaluation and checked like study ids, and comparison requests naming another tenant's
-evaluations answer 404. **Catalog records - applications, datasets (and their cases), configurations,
-search spaces, custom parameters/constraints, baselines and the catalog audit - carry no tenant id
-and are shared by every tenant of one deployment; any role with `run` may create, edit and delete
-them** (and application connection tests make outbound requests under the server's egress
-policy). Run one deployment per trust boundary until catalog tenancy exists. A DB-level
-row-security policy is *not built* - isolation is enforced in the application layer.
-`tests/test_integration_all_domains.py` pins the RBAC and tenancy behaviour above.
+evaluations answer 404. A DB-level row-security policy is *not built* - isolation is enforced in
+the application layer. `tests/test_catalog_tenancy.py`, `tests/test_registered_targets.py` and
+`tests/test_integration_all_domains.py` pin the RBAC and tenancy behaviour above (a mutation check
+that disables the tenant filters makes 8 of them fail).
 
 ## 5. Rate limiting
 
@@ -116,7 +148,22 @@ proxy overwrites `X-Forwarded-For`; otherwise clients can spoof it.
 ## 6. Secrets at rest
 
 `ConnectionSettingsStore` splits a connection into clear `config` and one Fernet-encrypted
-`secrets` blob. Rotation: put the new key first in `RAGOPTIMA_ENCRYPTION_KEYS`, deploy, run
+`secrets` blob.
+
+**Connector credentials.** A connector definition never holds a secret value, only a reference in
+`auth.secret_ref`: `conn:NAME#KEY` resolves field `KEY` of the encrypted connection settings
+`NAME` **of the tenant that owns the application** (resolver bound to that tenant; another
+tenant's settings of the same name are unreachable, and the error does not say whether they
+exist); `env:NAME` reads the server environment. Environment references can never name the
+platform's own `RAGOPTIMA_*` variables (encryption keys, hash secret, bootstrap key, database
+URL), and `RAGOPTIMA_CONNECTOR_ENV_ALLOWLIST` can restrict the rest to an explicit list - without
+it, any tenant able to register an application could point `env:SOME_SERVER_VARIABLE` at a host
+it controls, so set the allow-list in multi-tenant deployments. Resolution happens just-in-time
+inside the adapter (API process and workers alike); plaintext is held only in the adapter's
+memory, scrubbed from error text, masked (`***`) in request previews and never present in
+responses, test results, stored application specs, study specs/reports, audit events or logs
+(tests check each of these for the literal secret). Without `RAGOPTIMA_ENCRYPTION_KEYS` a `conn:`
+reference fails with a message saying exactly that. Rotation: put the new key first in `RAGOPTIMA_ENCRYPTION_KEYS`, deploy, run
 `ragoptima secrets rotate`, then drop the old key. Losing all keys makes the secrets
 unrecoverable by design. Keys belong in a secret manager, not next to the database.
 The compose file contains no credentials; they come from the git-ignored `.env.stack`.
@@ -149,9 +196,17 @@ platform admin) so an attacker cannot fill a real tenant's log.
   write time** - if your corpus contains personal data, set `case_retention_days`, or redact in
   the adapter before returning a `RAGResponse`.
 
-## 9. Transport, headers, process hardening
+## 9. Transport, headers, CORS, process hardening
 
-TLS is expected at a reverse proxy/ingress (not terminated by the app). Responses carry
+TLS is expected at a reverse proxy/ingress (not terminated by the app).
+**CORS is off by default.** `RAGOPTIMA_CORS_ALLOWED_ORIGINS` accepts only explicit origins
+(`scheme://host[:port]`); `*`, wildcards, paths and non-http(s) schemes refuse startup, so a
+browser origin is never allowed implicitly. Only listed origins get `Access-Control-Allow-Origin`
+(never `*`); preflight answers carry no data and need no credentials; credentials mode is a
+separate opt-in; allowed request headers are limited to `Authorization, Content-Type,
+X-API-Key, Idempotency-Key, X-Request-ID`. CORS is a browser mechanism, not authorization - every
+request is still authenticated, RBAC-checked and tenant-scoped, and a non-browser client ignores
+it. Responses carry
 `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`, and `X-Request-ID`. Containers run
 as UID 10001; app services in compose use `no-new-privileges`, `cap_drop: ALL`, `init`, and
 resource limits (**not exercised against a Docker daemon** - see DEVELOPMENT.md §6). Postgres
@@ -163,6 +218,9 @@ and Redis are not published to the host by default; Redis requires a password an
 - [ ] `RAGOPTIMA_AUTH_MODE=api_key`, unique `KEY_HASH_SECRET`, Fernet `ENCRYPTION_KEYS` set
 - [ ] bootstrap key rotated out or stored in a secret manager; per-user keys with least role
 - [ ] TLS at the proxy; `TRUST_PROXY_HEADERS` only if the proxy sets `X-Forwarded-For`
+- [ ] `RAGOPTIMA_CORS_ALLOWED_ORIGINS` empty, or the exact UI origins (never a wildcard)
+- [ ] multi-tenant: `RAGOPTIMA_CONNECTOR_ENV_ALLOWLIST` set, `RAGOPTIMA_EGRESS_*` (workers) match the
+      API's egress policy, `RAGOPTIMA_ENCRYPTION_KEYS` present on API **and** workers
 - [ ] `RAGOPTIMA_REDIS_URL` set so the rate limit is shared across replicas
 - [ ] PostgreSQL not publicly reachable; separate `ragoptima_optuna` database; backups tested
 - [ ] `ragoptima db upgrade` as a deploy step; `/health/ready` as the readiness probe

@@ -12,6 +12,13 @@ Pipeline (spec sections 8, 12, 14):
    accessor; those numbers never feed back into any selection
 6. report + export (export needs a holdout evaluation and explicit human approval; it never
    applies anything to a production system)
+
+By default the service runs the built-in simulated application and dataset. A service built with
+:meth:`OptimizationService.for_target` runs a *registered* application (its own adapter and
+registry), an imported dataset version and, optionally, a saved search space: step 1 then also
+checks the application's real capabilities, the base configuration and the dataset partitions,
+and a baseline the application cannot answer stops the study before any trial. The train /
+validation / holdout protocol above is identical in both modes.
 """
 
 from __future__ import annotations

@@ -44,7 +44,7 @@ RAGOPTIMA_BIN=/path/to/ragoptima npx playwright test -c playwright.live.config.t
 
 | Mode | `NEXT_PUBLIC_API_URL` | Notes |
 |---|---|---|
-| Direct | `https://api.example.com` | The browser calls the API cross-origin, so the **backend must send CORS headers** for the UI origin. `ragoptima serve` has no CORS middleware (see gaps), so use this only behind a gateway that adds them. The CSP `connect-src` automatically allows this origin. |
+| Direct | `https://api.example.com` | The browser calls the API cross-origin, so the **backend must send CORS headers** for the UI origin. CORS is **off by default**: set `RAGOPTIMA_CORS_ALLOWED_ORIGINS=https://studio.example.com` (comma-separated explicit origins, no wildcards; `RAGOPTIMA_CORS_ALLOW_CREDENTIALS` is opt-in) on the API, or put a gateway in front. The CSP `connect-src` automatically allows this origin. |
 | Same-origin proxy (**default in `.env.example`**) | `/backend` + server env `API_PROXY_TARGET=http://127.0.0.1:8000` | Next rewrites `/backend/*` to the backend. No CORS needed; CSP stays `connect-src 'self'`. Used by the live e2e. |
 
 Optional backend `--api-key` or a platform API key (`auth_mode=api_key`): enter it under **API key** in the top bar. It is sent as `X-API-Key`, stored in
@@ -104,8 +104,8 @@ serialises optimizations, so this is unambiguous), and polls `/api/optimization/
 
 Re-assessed against the merged backend. **Still true:**
 
-1. **No CORS middleware** in `ragoptima.api.app`: a direct cross-origin `NEXT_PUBLIC_API_URL` needs a gateway that adds CORS; the `/backend` rewrite avoids it (now the `.env.example` default).
-2. **No "list studies" endpoint** (`Repository.list_studies` exists but is not exposed): the UI remembers study ids in `localStorage` and verifies them with `GET /api/optimization/{id}`.
+1. **CORS exists but is opt-in** (`RAGOPTIMA_CORS_ALLOWED_ORIGINS`, see above); the `/backend` rewrite avoids it and stays the `.env.example` default. The UI itself is unchanged.
+2. **`GET /api/optimization` (tenant-scoped list of studies) now exists in the backend**, but the UI does not call it yet: it still remembers study ids in `localStorage` and verifies them with `GET /api/optimization/{id}`. Wiring the Overview/Explorer to the list endpoint is a frontend task.
 3. **`POST /api/optimization/start` is synchronous with no progress stream**; the Live screen uses it, with the polling workaround above. Studies can only run in the background via `POST /api/jobs/optimization` (not used by the UI).
 4. **Metric naming mismatch:** `/comparison` is keyed by per-case names (`latency_ms`, `cost`, `*_tokens`) while regressions/aggregates use `p95_latency_ms`, `cost_per_query`. The UI maps them (`REGRESSION_ALIASES`). Paired-comparison means can differ slightly from aggregate holdout means (only paired, non-null cases).
 5. `GET /api/evaluations` is oldest-first with `limit <= 200`, so study discovery reads the newest page via `offset`.
