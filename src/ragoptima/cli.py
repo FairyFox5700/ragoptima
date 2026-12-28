@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
 
+from ragoptima.cli_platform import register_platform_commands
 from ragoptima.config.registry import default_registry
 from ragoptima.demo import build_spec, default_world, demo_search_space, make_service
 from ragoptima.optimization.engine import Algorithm
@@ -212,14 +214,21 @@ def cmd_serve(args: argparse.Namespace) -> int:
     from ragoptima.api.app import Settings, create_app
 
     Path(args.data_dir).mkdir(parents=True, exist_ok=True)
+    from ragoptima.cli_platform import default_database_url
+    from ragoptima.observability.logs import configure_logging
+    from ragoptima.settings import PlatformSettings
+
+    platform = PlatformSettings.from_env()
+    configure_logging(platform.log_level, platform.log_json, platform.redact_pii)
     app = create_app(Settings(
-        database_url=args.database_url or f"sqlite:///{(Path(args.data_dir) / 'ragoptima.db').as_posix()}",
-        data_dir=args.data_dir, world_seed=args.world_seed, api_key=args.api_key,
+        database_url=args.database_url or default_database_url(args.data_dir),
+        data_dir=args.data_dir, world_seed=args.world_seed,
+        api_key=args.api_key or os.environ.get("RAGOPTIMA_API_KEY"), platform=platform,
         egress_allow_private_networks=args.egress_allow_private,
         egress_allow_insecure_http=args.egress_allow_http,
         egress_allowed_hosts=args.egress_allowed_host or [],
         egress_trusted_internal_hosts=args.egress_trusted_host or []))
-    uvicorn.run(app, host=args.host, port=args.port)
+    uvicorn.run(app, host=args.host, port=args.port, log_config=None)
     return 0
 
 
@@ -267,7 +276,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("serve", help="start the FastAPI server")
     s.add_argument("--host", default="127.0.0.1")
     s.add_argument("--port", type=int, default=8000)
-    s.add_argument("--data-dir", default="./data")
+    s.add_argument("--data-dir", default=os.environ.get("RAGOPTIMA_DATA_DIR", "./data"))
     s.add_argument("--database-url", default=None)
     s.add_argument("--world-seed", type=int, default=7)
     s.add_argument("--api-key", default=None)
@@ -293,6 +302,7 @@ def build_parser() -> argparse.ArgumentParser:
     a.set_defaults(func=cmd_analyze)
     sub.add_parser("params", help="list tunable parameters").set_defaults(func=cmd_params)
     sub.add_parser("algorithms", help="list algorithms").set_defaults(func=cmd_algorithms)
+    register_platform_commands(sub)
     return p
 
 

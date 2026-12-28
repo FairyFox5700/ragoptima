@@ -65,9 +65,16 @@ def build_spec(
     )
 
 
-def make_service(world: SyntheticWorld, database_url: str, data_dir: str | Path) -> OptimizationService:
+def make_service(world: SyntheticWorld, database_url: str, data_dir: str | Path,
+                 optuna_storage_url: str | None = None,
+                 create_schema: bool | None = None) -> OptimizationService:
+    """Wire a service. ``create_schema=None`` means: create tables for SQLite (local/dev),
+    never for other databases - those are managed by Alembic (``ragoptima db upgrade``)."""
     db = Database(database_url)
-    db.create_all()
+    if create_schema is None:
+        create_schema = db.is_sqlite
+    if create_schema:
+        db.create_all()
 
     def factory(w: SyntheticWorld) -> SyntheticRAGAdapter:
         a = SyntheticRAGAdapter(w)
@@ -75,7 +82,8 @@ def make_service(world: SyntheticWorld, database_url: str, data_dir: str | Path)
         return a
 
     return OptimizationService(world=world, repo=Repository(db), adapter_factory=factory,
-                               optuna_storage_dir=Path(data_dir) / "optuna")
+                               optuna_storage_dir=Path(data_dir) / "optuna",
+                               optuna_storage_url=optuna_storage_url)
 
 
 def default_world(seed: int = 7) -> SyntheticWorld:

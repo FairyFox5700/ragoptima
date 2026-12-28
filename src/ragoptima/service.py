@@ -110,6 +110,7 @@ class OptimizationService:
         pricing: PricingTable | None = None,
         registry: ConfigurationRegistry | None = None,
         k: int = 5,
+        optuna_storage_url: str | None = None,
     ) -> None:
         self.world = world
         self.repo = repo
@@ -119,6 +120,9 @@ class OptimizationService:
         self.runner = ExperimentRunner(self.adapter, default_evaluators(), self.pricing, k=k)
         self.partitioned = PartitionedDataset(world.dataset)
         self.optuna_storage_dir = Path(optuna_storage_dir) if optuna_storage_dir else None
+        # Shared Optuna storage (e.g. a dedicated PostgreSQL database) lets any worker resume
+        # any study. It must NOT be the application database: Optuna owns its own tables.
+        self.optuna_storage_url = optuna_storage_url
         self.simulated = bool(self.adapter.get_capabilities().simulated)
         self.repo.save_dataset_version(world.dataset)
         # Metadata only (case id -> category): used for per-slice regression checks; never the
@@ -141,6 +145,8 @@ class OptimizationService:
         return snap
 
     def _storage_url(self, study_id: str) -> str | None:
+        if self.optuna_storage_url:
+            return self.optuna_storage_url
         if self.optuna_storage_dir is None:
             return None
         self.optuna_storage_dir.mkdir(parents=True, exist_ok=True)
@@ -168,7 +174,8 @@ class OptimizationService:
 
     # ------------------------------------------------------------ main entry points
     def run_optimization(self, spec: OptimizationSpec,
-                         on_trial: Callable[[dict[str, Any]], None] | None = None
+                         on_trial: Callable[[dict[str, Any]], None] | None = None,
+                         on_study_created: Callable[[str], None] | None = None,
                          ) -> OptimizationResult:
         base_cfg = spec.base_config or self.registry.defaults()
         errors = spec.search_space.validate(
@@ -180,6 +187,8 @@ class OptimizationService:
             name=spec.name, algorithm=spec.algorithm.value, spec=spec.model_dump(mode="json"),
             baseline_config_id=snap.config_id, dataset_key=self.world.dataset.content_hash,
             simulated=self.simulated)
+        if on_study_created is not None:  # lets a job runner persist the id before any spend
+            on_study_created(study_id)
         baseline_eval = self.run_baseline(study_id=study_id, config=snap.values)
         return self._search_and_finalize(study_id, spec, snap, baseline_eval, on_trial)
 

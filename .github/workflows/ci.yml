@@ -1,0 +1,216 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  lint:
+    name: Lint (ruff) and types (mypy --strict)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: pip install -r requirements-dev.txt && pip install --no-deps -e .
+      - run: ruff check .
+      - run: mypy src
+
+  migrations:
+    name: Alembic migrations on SQLite and PostgreSQL 16
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ragoptima
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: ragoptima
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ragoptima" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    env:
+      RAGOPTIMA_DATABASE_URL: postgresql+psycopg://ragoptima:ci-only-password@localhost:5432/ragoptima
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: pip install -r requirements-dev.txt && pip install --no-deps -e .
+      - name: Upgrade, check drift, downgrade, upgrade (PostgreSQL service container)
+        run: |
+          ragoptima db upgrade
+          ragoptima db check
+          ragoptima db downgrade base
+          ragoptima db upgrade
+          ragoptima db check
+      - name: Migration tests (SQLite + bundled PostgreSQL)
+        run: pytest tests/test_migrations.py tests/test_integration_postgres.py
+
+  test:
+    name: Tests and coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: pip install -r requirements-dev.txt && pip install --no-deps -e .
+      - name: Full suite (includes PostgreSQL/Redis/Celery integration tests)
+        run: >-
+          pytest --cov=ragoptima --cov-report=xml --cov-report=term-missing
+          --cov-fail-under=85 --durations=15
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-xml
+          path: coverage.xml
+
+  stack-smoke:
+    name: Stack smoke (Postgres + Redis service containers, API + worker + beat)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ragoptima
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: ragoptima
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ragoptima" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s
+          --health-timeout 3s --health-retries 10
+    env:
+      RAGOPTIMA_DATABASE_URL: postgresql+psycopg://ragoptima:ci-only-password@localhost:5432/ragoptima
+      RAGOPTIMA_REDIS_URL: redis://localhost:6379/0
+      RAGOPTIMA_EXECUTION_BACKEND: celery
+      RAGOPTIMA_AUTH_MODE: api_key
+      RAGOPTIMA_BOOTSTRAP_ADMIN_KEY: ci-bootstrap-admin-key
+      RAGOPTIMA_KEY_HASH_SECRET: ci-only-key-hash-secret
+      RAGOPTIMA_DATA_DIR: /tmp/ragoptima-data
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: pip install -r requirements-dev.txt && pip install --no-deps -e .
+      - name: Create the Optuna database (separate from the application DB)
+        run: PGPASSWORD=ci-only-password psql -h localhost -U ragoptima -d ragoptima -c "CREATE DATABASE ragoptima_optuna;"
+      - name: Start API, worker, beat
+        run: |
+          export RAGOPTIMA_OPTUNA_STORAGE_URL=postgresql+psycopg://ragoptima:ci-only-password@localhost:5432/ragoptima_optuna
+          ragoptima db upgrade
+          nohup ragoptima serve --port 8000 > api.log 2>&1 &
+          nohup ragoptima worker --concurrency 2 > worker.log 2>&1 &
+          nohup ragoptima beat > beat.log 2>&1 &
+      - name: Smoke test
+        run: python scripts/smoke_stack.py --base-url http://localhost:8000 --admin-key ci-bootstrap-admin-key
+      - name: Service logs
+        if: always()
+        run: tail -n 80 api.log worker.log beat.log
+
+  docker:
+    name: Docker build and compose stack
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: ragoptima:local
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Validate compose files
+        run: |
+          docker compose config -q
+          cp .env.stack.example .env.stack
+          docker compose --profile stack config -q
+      - name: Bring up the stack with generated secrets
+        run: |
+          python - <<'PY'
+          import re, secrets
+          from cryptography.fernet import Fernet
+          p = ".env.stack"
+          s = open(p).read()
+          pg, rd = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
+          s = s.replace("CHANGE_ME_postgres", pg).replace("CHANGE_ME_redis", rd)
+          s = s.replace("CHANGE_ME_bootstrap_admin_key", "ci-bootstrap-" + secrets.token_urlsafe(24))
+          s = s.replace("CHANGE_ME_key_hash_secret", secrets.token_urlsafe(32))
+          s = s.replace("CHANGE_ME_fernet_key", Fernet.generate_key().decode())
+          open(p, "w").write(s)
+          PY
+          pip install cryptography httpx
+          docker compose --profile stack up -d --wait --wait-timeout 240
+          docker compose --profile stack ps
+      - name: Smoke test through the published port
+        run: |
+          KEY=$(grep '^RAGOPTIMA_BOOTSTRAP_ADMIN_KEY=' .env.stack | cut -d= -f2-)
+          python scripts/smoke_stack.py --base-url http://localhost:8000 --admin-key "$KEY"
+      - name: Logs
+        if: always()
+        run: docker compose --profile stack logs --no-color --tail 80
+      - name: Tear down
+        if: always()
+        run: docker compose --profile stack down -v
+
+  frontend:
+    name: Frontend (activates automatically once frontend/ exists)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Detect frontend
+        id: detect
+        run: |
+          if [ -f frontend/package.json ]; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "present=false" >> "$GITHUB_OUTPUT"; echo "No frontend/package.json yet - skipping."; fi
+      - uses: actions/setup-node@v4
+        if: steps.detect.outputs.present == 'true'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install, lint, typecheck, test, build
+        if: steps.detect.outputs.present == 'true'
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run lint --if-present
+          npm run typecheck --if-present
+          npm test --if-present -- --ci
+          npm run build --if-present
