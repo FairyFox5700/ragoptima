@@ -1,0 +1,86 @@
+@import "tailwindcss";
+@import "@xyflow/react/dist/style.css";
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-sidebar: var(--sidebar);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --radius-lg: 0.5rem;
+}
+
+/* Contrast-checked (WCAG AA) light theme. shadcn-compatible token names. */
+:root {
+  color-scheme: light;
+  --background: #f5f4ef;
+  --foreground: #16202a;
+  --card: #ffffff;
+  --muted: #ebeae3;
+  --muted-foreground: #4f5b67;
+  --border: #d3d1c6;
+  --input: #8a9099;
+  --ring: #0b5f58;
+  --primary: #0b5f58;
+  --primary-foreground: #ffffff;
+  --secondary: #e3e1d6;
+  --secondary-foreground: #16202a;
+  --accent: #dcebe8;
+  --accent-foreground: #07423d;
+  --destructive: #b42318;
+  --destructive-foreground: #ffffff;
+  --warning: #fdf0d2;
+  --warning-foreground: #6b4300;
+  --success: #dff3e4;
+  --success-foreground: #14532d;
+  --sidebar: #17222d;
+}
+
+* { border-color: var(--border); }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-feature-settings: "tnum" 1, "cv11" 1;
+  overflow-wrap: break-word;
+}
+
+:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.tabular { font-variant-numeric: tabular-nums; }
+
+/* Grid items default to min-width:auto, so a wide table inside a card would stretch the whole track
+   (and the page) instead of scrolling inside its own focusable wrapper. */
+.grid > *, main > * { min-width: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+
+/* React Flow: keep it quiet and theme-aware */
+.react-flow__attribution { font-size: 10px; }
+.react-flow { --xy-background-color: transparent; }
