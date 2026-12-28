@@ -222,7 +222,7 @@ for usage; `tests/test_ragas_evaluator.py` covers everything that doesn't requir
 
 ## 9. Not built (be aware)
 
-- **Frontend** (Next.js dashboard, all 11 pages): not started.
+- **Frontend:** built in `frontend/` (see `docs/FRONTEND.md`); it uses only the endpoints in section 6 and documents the gaps it hit.
 - **Celery / Redis / background workers**, pause/resume/cancel *API* endpoints, parallel
   trials: not built. Optimization via the API is synchronous; execution is sequential.
   (`OptimizationService.cancel()` exists and is tested at service level only.)

@@ -1,0 +1,1 @@
+{"valid":false,"errors":["chunk_size: 100 outside [200.0, 2000.0]"],"requires_reindex":false}

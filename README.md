@@ -8,7 +8,7 @@ holdout set. No paid API or network access is needed.
 
 > **All demo numbers are SIMULATED** (synthetic corpus, simulated retrieval/generation, latency
 > and cost). They are not production measurements. See [ARCHITECTURE.md](ARCHITECTURE.md) for
-> what is and is not built (no frontend, Celery/Redis, LangChain/LlamaIndex adapters, ...) and
+> what is and is not built (frontend: [docs/FRONTEND.md](docs/FRONTEND.md); no Celery/Redis, LangChain/LlamaIndex adapters, ...) and
 > [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for the roadmap.
 
 ## Requirements
@@ -119,6 +119,10 @@ It is **not** used by `ragoptima demo`/`ragoptima serve` and is not fully determ
 meant for scoring a handful of finalist configurations, not a full search loop. See
 ARCHITECTURE.md section 8 for details and caveats.
 
+## Frontend
+
+A Next.js enterprise UI (11 screens) lives in `frontend/`. Setup, commands, endpoint map and API gaps: [docs/FRONTEND.md](docs/FRONTEND.md).
+
 ## Layout
 
 ```
@@ -129,7 +133,7 @@ tests/          one file per TDD slice (see IMPLEMENTATION_PLAN.md)
 
 ## Known limitations
 
-Frontend, Celery/Redis workers, parallel trials, pause/resume/cancel endpoints,
+Celery/Redis workers, parallel trials, pause/resume/cancel endpoints,
 black-box/LangChain/LlamaIndex adapters, LLM-judge evaluators, parameter-importance and
 recommendation modules, RBAC/rate limiting/SSRF protection, Alembic migrations and
 OpenTelemetry are **not implemented**. In the simulation, "small chunks improve context
