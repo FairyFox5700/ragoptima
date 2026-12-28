@@ -19,13 +19,13 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Opt-in LLM-judge evaluator (see src/ragoptima/evaluation/ragas_evaluator.py). Not required for
-# the core demo/API/search loop, which stays fully deterministic and API-free.
+# Opt-in LLM-judge evaluator. Not required for the deterministic core.
 ragas = ["ragas", "langchain-ollama"]
-# Optional framework adapters (ragoptima.adapters.extensions). Not needed for the core app; the
-# adapters raise ExtensionNotAvailableError with an install hint when the extra is missing.
+# Optional framework adapters.
 langchain = ["langchain-core"]
 llamaindex = ["llama-index-core"]
+# Optional prompt-optimization bridge.
+dspy = ["dspy"]
 
 [project.scripts]
 ragoptima = "ragoptima.cli:main"
@@ -51,7 +51,6 @@ select = ["E", "F", "I", "UP", "B"]
 ignore = ["E501"]
 
 [tool.ruff.lint.per-file-ignores]
-# Pre-existing test style (compact one-line fixtures / blind pytest.raises in milestone-1 tests).
 "tests/*" = ["E702", "B017"]
 
 [tool.mypy]
@@ -61,7 +60,7 @@ plugins = ["pydantic.mypy"]
 mypy_path = "src"
 
 [[tool.mypy.overrides]]
-# Optional extras that are not installed in the default environment.
-module = ["ragas", "ragas.*", "langchain_ollama", "langchain_core", "langchain_core.*",
-          "llama_index", "llama_index.*"]
+module = ["ragas", "ragas.*", "langchain_ollama", "langchain_ollama.*",
+          "langchain_core", "langchain_core.*", "llama_index", "llama_index.*",
+          "dspy", "dspy.*"]
 ignore_missing_imports = true

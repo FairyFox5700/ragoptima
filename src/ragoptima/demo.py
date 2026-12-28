@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from ragoptima.adapters.synthetic import SyntheticRAGAdapter
+from ragoptima.analytics.regression import RegressionConfig
 from ragoptima.optimization.budget import Budget
 from ragoptima.optimization.engine import Algorithm
 from ragoptima.optimization.objectives import ObjectiveSet, preset
@@ -51,14 +52,16 @@ def build_spec(
     patience: int | None = None,
     seed: int = 0,
     top_n: int = 3,
+    max_consecutive_failures: int | None = None,
+    regression_config: RegressionConfig | None = None,
 ) -> OptimizationSpec:
     objs = objectives if objectives is not None else preset(mode or "balanced")
     return OptimizationSpec(
         name=name, algorithm=algorithm, search_space=search_space or demo_search_space(),
         objectives=objs,
         budget=Budget(max_trials=max_trials, max_seconds=max_seconds, max_cost=max_cost,
-                      patience=patience),
-        seed=seed, top_n_for_validation=top_n,
+                      patience=patience, max_consecutive_failures=max_consecutive_failures),
+        seed=seed, top_n_for_validation=top_n, regression_config=regression_config,
     )
 
 

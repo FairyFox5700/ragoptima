@@ -102,7 +102,8 @@ def test_queries_are_deterministic(adapter, world):
 
 def test_two_adapter_instances_do_not_share_state(world):
     a, b = SyntheticRAGAdapter(world), SyntheticRAGAdapter(world)
-    a.connect(); b.connect()
+    a.connect()
+    b.connect()
     a.apply_configuration({"top_k": 12})
     assert b.get_configuration()["top_k"] == 5
 

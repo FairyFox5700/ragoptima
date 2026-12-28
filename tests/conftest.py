@@ -10,7 +10,13 @@ from fastapi.testclient import TestClient
 
 from ragoptima.api.app import AppOverrides, Settings, create_app
 from ragoptima.connectors.secrets import EnvSecretResolver
+from ragoptima.synthetic.corpus import SyntheticWorld, build_world
 from tests.support.http_server import LocalServer
+
+
+@pytest.fixture(scope="module")
+def world() -> SyntheticWorld:
+    return build_world(seed=7)
 
 
 @pytest.fixture

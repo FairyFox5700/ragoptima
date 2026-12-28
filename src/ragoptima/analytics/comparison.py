@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 from pydantic import BaseModel, Field
 
+from ragoptima.analytics.stats import holm
 from ragoptima.evaluation.evaluators import CaseEvaluation
 
 N_BOOTSTRAP = 2000
@@ -19,6 +20,8 @@ PREFERRED_DIRECTION = {  # metric -> +1 higher is better, -1 lower is better
     "hit_rate@k": 1, "abstention_accuracy": 1, "answer_relevance": 1,
     "hallucination_rate": -1, "p95_latency_ms": -1, "p50_latency_ms": -1,
     "avg_latency_ms": -1, "cost_per_query": -1, "error_rate": -1,
+    # per-case names (what paired comparisons see before aggregation)
+    "latency_ms": -1, "cost": -1, "total_tokens": -1, "input_tokens": -1, "output_tokens": -1,
 }
 
 
@@ -39,8 +42,15 @@ class MetricComparison(BaseModel):
     ci_low: float
     ci_high: float
     n_pairs: int
-    significant: bool
+    significant: bool  # CI excludes 0 AND n_pairs >= min_pairs (unadjusted)
     note: str = ""
+    confidence_level: float = 0.95
+    p_value: float | None = None  # two-sided bootstrap p-value (floor 1/(N_BOOTSTRAP+1))
+    p_adjusted: float | None = None  # Holm-adjusted across the metrics tested
+    significant_adjusted: bool = False
+    effect_size: float | None = None  # paired Cohen's d_z = mean(diff) / sd(diff)
+    outcome: Literal["better", "worse", "different", "no_clear_difference",
+                     "insufficient_data"] = "no_clear_difference"
 
 
 def compare_runs(baseline: Sequence[CaseEvaluation], candidate: Sequence[CaseEvaluation],
@@ -60,6 +70,7 @@ def compare_runs(baseline: Sequence[CaseEvaluation], candidate: Sequence[CaseEva
     rng = np.random.default_rng(seed)
     out: dict[str, MetricComparison] = {}
     alpha = (1 - confidence) / 2
+    tested: list[str] = []
     for name in names:
         pairs = [(b_map[c].metrics[name], c_map[c].metrics[name]) for c in common
                  if b_map[c].metrics.get(name) is not None and c_map[c].metrics.get(name) is not None]
@@ -74,11 +85,33 @@ def compare_runs(baseline: Sequence[CaseEvaluation], candidate: Sequence[CaseEva
         lo, hi = float(np.quantile(means, alpha)), float(np.quantile(means, 1 - alpha))
         enough = n >= min_pairs
         sig = enough and (lo > 0 or hi < 0)
+        if float(np.ptp(diffs)) == 0.0 and float(diffs[0]) == 0.0:
+            p_val = 1.0
+        else:
+            p_val = float(min(1.0, max(2 * min((means <= 0).mean(), (means >= 0).mean()),
+                                       1.0 / (N_BOOTSTRAP + 1))))
+        sd = float(diffs.std(ddof=1)) if n > 1 else 0.0
         out[name] = MetricComparison(
             metric=name, baseline=float(b.mean()), candidate=float(c.mean()),
             delta=float(diffs.mean()), ci_low=lo, ci_high=hi, n_pairs=n, significant=bool(sig),
-            note="" if enough else f"sample too small ({n} < {min_pairs}): not tested for significance")
+            note="" if enough else f"sample too small ({n} < {min_pairs}): not tested for significance",
+            confidence_level=confidence, p_value=p_val,
+            effect_size=float(diffs.mean() / sd) if sd > 1e-12 else None,
+            outcome="insufficient_data" if not enough else "no_clear_difference")
+        if enough:
+            tested.append(name)
+    if tested:  # Holm across the metrics actually tested: many metrics => many chances of a fluke
+        adj = holm([out[m].p_value or 1.0 for m in tested])
+        for m, a in zip(tested, adj, strict=True):
+            mc = out[m]
+            mc.p_adjusted = a
+            mc.significant_adjusted = a < (1 - confidence)
+            if mc.significant_adjusted:
+                d = PREFERRED_DIRECTION.get(m)
+                mc.outcome = "different" if d is None else (
+                    "better" if mc.delta * d > 0 else "worse")
     return out
+
 
 
 class RegressionThresholds(BaseModel):

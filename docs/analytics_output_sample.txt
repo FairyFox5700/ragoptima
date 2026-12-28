@@ -1,0 +1,67 @@
+Analytics for study 9f6a2df3-da7c-46e4-877c-9686c5a8f460 (train-partition trials only; associations, not causal effects)
+
+== importance ==
+  warning: Fewer than 5 trials per varied parameter (30 trials, 12 parameters): effects are easily confounded.
+  warning: Trials were drawn by an adaptive optimizer (TPE/NSGA-II), which concentrates samples near promising regions: importance describes that region, not the whole search space.
+  #1  abstention_threshold       variance explained  40.9%  perm  0.28  p_adj=0.048  confidence=medium
+  #2  system_prompt_version      variance explained  29.6%  perm  0.12  p_adj=0.110  confidence=low
+  #3  temperature                variance explained  14.2%  perm  0.11  p_adj=0.319  confidence=low
+  #4  top_k                      variance explained   7.3%  perm  0.03  p_adj=0.894  confidence=low
+  #5  max_output_tokens          variance explained   6.5%  perm  0.01  p_adj=0.629  confidence=low
+  #6  reranker_enabled           variance explained   0.0%  perm  0.01  p_adj=1.000  confidence=low
+  #7  chunk_overlap              variance explained   0.0%  perm  0.01  p_adj=1.000  confidence=low
+  #8  reranker_candidate_pool    variance explained   0.0%  perm  0.00  p_adj=1.000  confidence=insufficient
+  #9  bm25_weight                variance explained   0.0%  perm  0.00  p_adj=1.000  confidence=low
+  #10 retrieval_strategy         variance explained   0.0%  perm -0.00  p_adj=1.000  confidence=low
+  #11 chunking_strategy          variance explained   0.0%  perm -0.01  p_adj=1.000  confidence=low
+  #12 chunk_size                 variance explained   0.0%  perm -0.04  p_adj=1.000  confidence=low
+
+== sensitivity ==
+  warning: No two trials differ in exactly one parameter: there are no controlled single-parameter comparisons in this data.
+  system_prompt_version      trend=not_applicable effect range 0.1324 best=v2
+  abstention_threshold       trend=flat           effect range 0.1286 best=[0.65, 0.7]
+  bm25_weight                trend=flat           effect range 0.1259 best=0.55
+  reranker_candidate_pool    trend=flat           effect range 0.1248 best=10
+  max_output_tokens          trend=flat           effect range 0.0936 best=384
+  temperature                trend=flat           effect range 0.0916 best=0
+  top_k                      trend=flat           effect range 0.0803 best=[6, 7]
+  retrieval_strategy         trend=not_applicable effect range 0.0601 best=hybrid
+
+== correlations ==
+  Trials with higher recall@k tended to have lower precision@k (rho=-0.33, n=30); since higher recall@k and higher precision@k are preferred, being better on one went with being worse on the other in these trials.
+  Trials with higher recall@k tended to have lower context_precision (rho=-0.45, n=30); since higher recall@k and higher context_precision are preferred, being better on one went with being worse on the other in these trials.
+  Trials with higher recall@k tended to have lower citation_accuracy (rho=-0.48, n=30); since higher recall@k and higher citation_accuracy are preferred, being better on one went with being worse on the other in these trials.
+  Trials with higher recall@k tended to have higher cost_per_query (rho=+0.48, n=30); since higher recall@k and lower cost_per_query are preferred, being better on one went with being worse on the other in these trials.
+  Trials with higher recall@k tended to have higher avg_latency_ms (rho=+0.46, n=30); since higher recall@k and lower avg_latency_ms are preferred, being better on one went with being worse on the other in these trials.
+  Trials with larger top_k tended to have lower context_precision (rho=-0.95, n=30)
+  Trials with larger top_k tended to have higher avg_total_tokens (rho=+0.83, n=30)
+  Trials with larger top_k tended to have higher cost_per_query (rho=+0.83, n=30)
+  Trials with larger top_k tended to have higher total_cost (rho=+0.83, n=30)
+  Trials with larger top_k tended to have higher avg_input_tokens (rho=+0.83, n=30)
+  Trials with larger top_k tended to have higher cost_per_successful_answer (rho=+0.82, n=30)
+  Trials with larger top_k tended to have lower precision@k (rho=-0.82, n=30)
+  Trials with larger abstention_threshold tended to have lower hallucination_rate (rho=-0.81, n=30)
+
+== interactions ==
+  warning: 12 parameters vary; only the 8 with the largest marginal importance were examined for interactions, so pure interactions between parameters with no marginal effect may be missed.
+  temperature x chunk_overlap: share 34.1% p_adj=0.278 confidence=insufficient
+  system_prompt_version x reranker_enabled: share 19.5% p_adj=1.000 confidence=insufficient
+  max_output_tokens x chunk_overlap: share 18.8% p_adj=0.530 confidence=low
+  system_prompt_version x chunk_overlap: share 18.3% p_adj=1.000 confidence=insufficient
+  system_prompt_version x max_output_tokens: share 11.5% p_adj=1.000 confidence=insufficient
+
+== tradeoffs ==
+  There is a trade-off between answer_correctness and faithfulness and hallucination_rate and p95_latency_ms and cost_per_query in the sampled trials: 15 of 30 feasible trials are non-dominated, forming 15 distinct trade-off points (best answer_correctness: trial 29; best faithfulness: trial 18; best hallucination_rate: trial 3; best p95_latency_ms: trial 23; best cost_per_query: trial 14). Trial 23 lies closest to the ideal point in normalized objective space (the 'knee'): the most balanced choice under the study's objective bounds.
+
+== recommendations ==
+  warning: Trials came from an adaptive optimizer: associations describe the region it explored, not the whole search space.
+  [medium] best_configuration: Trial 18 scored best on the train partition
+           Trial 18 had the best score among 30 feasible trials (0.885). The next best were trial 20 (0.873), trial 17 (0.863), trial 25 (0.863). The baseline scored 0.625 on the same train partition. Its configuration differs from the baseline in abstention_threshold (0.0 -> 0.75), chunk_overlap (100 -> 75), chunk_size (1000 -> 1100), max_output_tokens (256 -> 384), retrieval_strategy (dense -> multi_query), system_prompt_version (v1 -> v2), temperature (0.2 -> 0.0), top_k (5 -> 7); these differences are not isolated from each other.
+           supporting trials: [18]  (n=1)
+  [medium] tradeoff: The sampled trials show a trade-off between objectives
+           There is a trade-off between answer_correctness and faithfulness and hallucination_rate and p95_latency_ms and cost_per_query in the sampled trials: 15 of 30 feasible trials are non-dominated, forming 15 distinct trade-off points (best answer_correctness: trial 29; best faithfulness: trial 18; best hallucination_rate: trial 3; best p95_latency_ms: trial 23; best cost_per_query: trial 14). Trial 23 lies closest to the ideal point in normalized objective space (the 'knee'): the most balanced choice under the study's objective bounds. The knee trial 23 had answer_correctness=0.7703, faithfulness=0.9814, hallucination_rate=0.05747, p95_latency_ms=1634, cost_per_query=0.001772.
+           supporting trials: [23, 29, 18, 3, 14]  (n=5)
+  [low   ] no_detectable_effect: No association with score detected for 5 parameter(s)
+           No association with score could be detected for reranker_enabled, chunk_overlap, retrieval_strategy, chunking_strategy, chunk_size: each explained under 2% of target variance and was not distinguishable from noise after multiple-comparison correction (n=30 trials).
+           supporting trials: [0, 1, 2, 3, 4, 5, 6, 7] ...  (n=30)
+  Recommendations summarize associations observed in train-partition trials. They are hypotheses to test in a follow-up study, not causal claims, and none of them has been validated on holdout data.

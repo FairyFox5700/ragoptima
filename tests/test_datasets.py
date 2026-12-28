@@ -1,6 +1,7 @@
 """Slice 3: dataset model, partition isolation, quality checks, immutability."""
 
 import pytest
+from pydantic import ValidationError
 
 from ragoptima.datasets.model import (
     Dataset,
@@ -43,9 +44,9 @@ def test_dataset_version_is_content_hashed_and_immutable():
     assert same.content_hash == v.content_hash
     other = DatasetVersion.create("legal", cases, partitions={"train": ["t0"], "holdout": ["t1", "t2"]})
     assert other.content_hash != v.content_hash
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError):
         v.version = 9  # type: ignore[misc]
-    with pytest.raises(Exception):
+    with pytest.raises(AttributeError):
         v.cases.append(_case(9))  # type: ignore[attr-defined]  # tuple
 
 

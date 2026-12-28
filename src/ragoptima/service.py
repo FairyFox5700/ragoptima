@@ -31,15 +31,27 @@ from ragoptima.analytics.comparison import (
     detect_regressions,
 )
 from ragoptima.analytics.pareto import pareto_front
+from ragoptima.analytics.regression import RegressionConfig, RegressionDetector
+from ragoptima.analytics.study_analytics import StudyAnalytics
 from ragoptima.analytics.verdict import build_verdict
 from ragoptima.config.registry import ConfigurationRegistry, default_registry
-from ragoptima.config.snapshot import ConfigSnapshot
+from ragoptima.config.snapshot import ConfigSnapshot, hash_values
 from ragoptima.datasets.model import PartitionedDataset, TestCase
 from ragoptima.evaluation.evaluators import PricingTable, default_evaluators
 from ragoptima.experiments.runner import ExperimentResult, ExperimentRunner
 from ragoptima.optimization.budget import Budget, StopReason
-from ragoptima.optimization.engine import Algorithm, OptimizationEngine, create_engine
+from ragoptima.optimization.engine import (
+    Algorithm,
+    OptimizationEngine,
+    TrialRecord,
+    create_engine,
+)
 from ragoptima.optimization.objectives import ObjectiveSet
+from ragoptima.optimization.prompt_optimizer import (
+    PromptCandidate,
+    PromptOptimizationResult,
+    get_prompt_optimizer,
+)
 from ragoptima.optimization.search_space import SearchSpace
 from ragoptima.persistence.repository import Repository
 from ragoptima.synthetic.corpus import SIMULATION_NOTICE, SyntheticWorld
@@ -66,6 +78,9 @@ class OptimizationSpec(BaseModel):
     top_n_for_validation: int = Field(default=3, ge=1, le=20)
     base_config: dict[str, Any] | None = None
     regression_thresholds: RegressionThresholds = Field(default_factory=RegressionThresholds)
+    # Optional richer detector (per-metric rules, bootstrap confirmation, slices). When set it
+    # replaces the point-estimate thresholds for the holdout regression check.
+    regression_config: RegressionConfig | None = None
 
 
 class OptimizationResult(BaseModel):
@@ -106,6 +121,10 @@ class OptimizationService:
         self.optuna_storage_dir = Path(optuna_storage_dir) if optuna_storage_dir else None
         self.simulated = bool(self.adapter.get_capabilities().simulated)
         self.repo.save_dataset_version(world.dataset)
+        # Metadata only (case id -> category): used for per-slice regression checks; never the
+        # questions/answers, and not routed through the audited holdout accessor on purpose.
+        self.analytics = StudyAnalytics(
+            self.repo, self.registry, {c.id: c.category for c in world.dataset.cases})
         self._engine: OptimizationEngine | None = None
         self._cancel = False
 
@@ -176,6 +195,41 @@ class OptimizationService:
             raise ValueError(f"study {study_id} has no baseline evaluation to resume from")
         return self._search_and_finalize(study_id, spec, snap, baselines[0], on_trial)
 
+    def _sync_with_repository(self, study_id: str, engine: OptimizationEngine,
+                              snap: ConfigSnapshot) -> None:
+        """Make engine and system of record agree after a restart.
+
+        * Engine remembers trials the repository lacks (process died between the optimizer's
+          ``tell`` and the DB write): backfill them (no per-case results exist for these).
+        * Engine remembers nothing but the repository has trials (grid engine, no optimizer
+          storage): rebuild the engine's state from the repository.
+        """
+        stored = self.repo.list_trials(study_id)
+        if not stored and not engine.records:
+            return
+        if engine.resumed:
+            numbers = {t["number"] for t in stored}
+            for rec in engine.records:
+                if rec.trial_id not in numbers:
+                    cs = ConfigSnapshot.create(self.registry, rec.config,
+                                               description=f"trial {rec.trial_id} (reconciled)",
+                                               parent=snap)
+                    self.repo.save_snapshot(cs)
+                    self.repo.add_trial(study_id, rec, "train", cs.config_id, [])
+                    log.warning("study %s: reconciled trial %s missing from the repository",
+                                study_id, rec.trial_id)
+            return
+        records = [
+            TrialRecord(
+                trial_id=t["number"], config=t["config"], config_hash=t["config_hash"],
+                metrics=t["metrics"], score=t["score"] if t["score"] is not None else 0.0,
+                feasible=t["feasible"], violations=t["violations"], cost=t["cost"],
+                cached=t["cached"], partial=t["state"] == "partial")
+            for t in stored if t["state"] in ("complete", "partial")]
+        failed = [(t["number"], hash_values(self.registry.normalize(t["config"])) if t["config"] else "",
+                   t["cost"]) for t in stored if t["state"] == "failed"]
+        engine.restore_history(records, failed=failed)
+
     # ------------------------------------------------------------ the loop
     def _search_and_finalize(self, study_id: str, spec: OptimizationSpec, snap: ConfigSnapshot,
                              baseline_eval: dict[str, Any],
@@ -188,6 +242,7 @@ class OptimizationService:
             base_config=dict(snap.values), objectives=spec.objectives, budget=spec.budget,
             seed=spec.seed, storage_url=self._storage_url(study_id), study_name=study_id)
         engine.initialize()
+        self._sync_with_repository(study_id, engine, snap)
         self._engine = engine
         baseline_cost = float(baseline_eval["cost"])
         engine.tracker.charge(baseline_cost)  # baseline spend counts against the budget
@@ -230,8 +285,10 @@ class OptimizationService:
                                                    cost=res.cost)
                         self.repo.add_trial(study_id, rec, "train", trial_cfg_snap.config_id,
                                             res.case_evaluations)
-                        event = {"number": rec.trial_id, "state": "complete", "cached": False,
-                                 "score": rec.score, "feasible": rec.feasible, "config": rec.config}
+                        event = {"number": rec.trial_id,
+                                 "state": "partial" if rec.partial else "complete",
+                                 "cached": False, "score": rec.score, "feasible": rec.feasible,
+                                 "config": rec.config}
             log.info("study %s trial %s: %s", study_id, event["number"], event["state"])
             if on_trial is not None:
                 on_trial(event)
@@ -310,6 +367,23 @@ class OptimizationService:
             case_evaluations=base_val.case_evaluations, cost=base_val.cost,
             simulated=base_val.simulated)
         validated_improvement = winner_score > objectives.scalar_score(base_val.aggregate.metrics)
+        selection: dict[str, Any] = {
+            **base_summary, "selected_on": "validation",
+            "winner_config_id": win_snap.config_id, "winner_config": dict(win_snap.values),
+            "winner_trial": cand.trial_id, "winner_train_score": cand.score,
+            "winner_validation_score": winner_score,
+            "validated_improvement": validated_improvement,
+            "config_diff": config_diff(snap.values, win_snap.values),
+        }
+
+        prior_summary = self.repo.get_study(study_id).get("summary") or {}
+        if self.repo.list_evaluations(study_id=study_id, kind="holdout"):
+            # The holdout was already used by an earlier finalization of this study: it is a
+            # single-use resource. Never evaluate on it again - that would let the extended
+            # search leak into the final estimate.
+            return self._finalize_without_holdout(
+                study_id, snap, selection, prior_summary, cand.score, baseline_score, state,
+                total_cost, stop_reason, win_snap.config_id, winner_score)
 
         # --- the one and only holdout access: after every search/selection query is done
         holdout_cases = list(self.partitioned.holdout(
@@ -326,23 +400,27 @@ class OptimizationService:
             case_evaluations=base_h.case_evaluations, cost=base_h.cost, simulated=base_h.simulated)
 
         comparison = compare_runs(base_h.case_evaluations, win_h.case_evaluations, seed=spec.seed)
-        regressions = detect_regressions(
-            base_h.aggregate.metrics, win_h.aggregate.metrics, spec.regression_thresholds,
-            n_samples=len(holdout_cases))
+        regression_detection = None
+        if spec.regression_config is not None:
+            regression_detection = RegressionDetector(spec.regression_config).detect(
+                base_h.case_evaluations, win_h.case_evaluations,
+                groups={c.id: c.category for c in holdout_cases}, seed=spec.seed)
+            regressions = regression_detection.to_report()
+        else:
+            regressions = detect_regressions(
+                base_h.aggregate.metrics, win_h.aggregate.metrics, spec.regression_thresholds,
+                n_samples=len(holdout_cases))
         holdout_improvement = (objectives.scalar_score(win_h.aggregate.metrics)
                                - objectives.scalar_score(base_h.aggregate.metrics))
         verdict = build_verdict(holdout_improvement, comparison, regressions)
         summary = {
-            **base_summary, "selected_on": "validation",
-            "winner_config_id": win_snap.config_id, "winner_config": dict(win_snap.values),
-            "winner_trial": cand.trial_id, "winner_train_score": cand.score,
-            "winner_validation_score": winner_score,
-            "validated_improvement": validated_improvement,
+            **selection,
             "holdout_evaluation_id": win_hid, "baseline_holdout_evaluation_id": base_hid,
             "holdout_improvement": holdout_improvement,
-            "config_diff": config_diff(snap.values, win_snap.values),
             "comparison": {k: v.model_dump() for k, v in comparison.items()},
             "regressions": regressions.model_dump(),
+            "regression_detection": (regression_detection.model_dump(mode="json")
+                                     if regression_detection else None),
             "verdict": verdict.model_dump(),
             "n_holdout_cases": len(holdout_cases),
         }
@@ -352,6 +430,77 @@ class OptimizationService:
             n_trials=state["n_trials"], baseline_score=baseline_score, best_score=cand.score,
             improvement=cand.score - baseline_score, baseline_config=dict(snap.values),
             winner_config=dict(win_snap.values), winner_config_id=win_snap.config_id,
+            selected_on="validation", total_search_cost=total_cost,
+            holdout_improvement=holdout_improvement, simulated=self.simulated)
+
+    # ------------------------------------------------------------ prompt optimization seam
+    def select_prompt(self, candidates: list[str], optimizer: str = "versioned_selector",
+                      objectives: ObjectiveSet | None = None, top_n: int = 2,
+                      base_config: Mapping[str, Any] | None = None) -> PromptOptimizationResult:
+        """Pick a ``system_prompt_version`` with a prompt optimizer. Evaluations run on the train
+        and validation partitions only - the optimizer's evaluate callable has no way to name the
+        holdout, and this method never calls the audited holdout accessor."""
+        from ragoptima.optimization.objectives import preset
+
+        param = self.registry.get("system_prompt_version")
+        for c in candidates:
+            err = param.check_value(c)
+            if err:
+                raise ValueError(err)
+        base = self.registry.normalize(base_config or self.registry.defaults())
+        objs = objectives or preset("balanced")
+        train, val = self._optimization_cases()
+        snap_parent = self.baseline_snapshot(base)
+
+        def evaluate(cand: PromptCandidate, partition: str) -> Mapping[str, float | None]:
+            cfg = self.registry.normalize({**base, "system_prompt_version": cand.id})
+            cs = ConfigSnapshot.create(self.registry, cfg,
+                                       description=f"prompt candidate {cand.id}", parent=snap_parent)
+            self.repo.save_snapshot(cs)
+            res = self._run(cfg, train if partition == "train" else val)
+            self.repo.save_evaluation(
+                kind=f"prompt_{partition}", partition=partition, study_id=None,
+                config_id=cs.config_id, aggregate=res.aggregate,
+                case_evaluations=res.case_evaluations, cost=res.cost, simulated=res.simulated)
+            if res.failed:
+                raise AdapterError(res.failure_reason or "evaluation failed")
+            return res.aggregate.metrics
+
+        opt = get_prompt_optimizer(optimizer, **({"top_n": top_n} if optimizer == "versioned_selector"
+                                                  else {}))
+        return opt.optimize([PromptCandidate(id=c) for c in candidates],
+                            evaluate, objs)
+
+    def _finalize_without_holdout(
+            self, study_id: str, snap: ConfigSnapshot, selection: dict[str, Any],
+            prior: dict[str, Any], best_score: float, baseline_score: float,
+            state: dict[str, Any], total_cost: float, stop_reason: str, winner_config_id: str,
+            winner_score: float) -> OptimizationResult:
+        carried = ("holdout_evaluation_id", "baseline_holdout_evaluation_id", "holdout_improvement",
+                   "comparison", "regressions", "verdict", "n_holdout_cases")
+        if prior.get("winner_config_id") == winner_config_id and prior.get("holdout_evaluation_id"):
+            # same configuration as the one validated earlier: that single result still applies
+            summary = {**selection, **{k: prior[k] for k in carried if k in prior},
+                       "holdout_reused": True}
+            holdout_improvement = prior.get("holdout_improvement")
+        else:
+            evals = self.repo.list_evaluations(study_id=study_id, kind="holdout")
+            summary = {
+                **selection, "holdout_consumed": True, "holdout_evaluation_id": None,
+                "previous_holdout_evaluation_id": evals[0]["id"],
+                "previous_winner_config_id": prior.get("winner_config_id"),
+                "verdict": {"level": "holdout_consumed", "text": (
+                    "The holdout set was already used to validate an earlier winner of this "
+                    "study and is single-use, so this (different) winner has NOT been "
+                    "holdout-validated. Run a new study on a fresh holdout before deploying.")},
+            }
+            holdout_improvement = None
+        self.repo.set_study_status(study_id, "completed", stop_reason=stop_reason, summary=summary)
+        return OptimizationResult(
+            study_id=study_id, status="completed", stop_reason=stop_reason,
+            n_trials=state["n_trials"], baseline_score=baseline_score, best_score=best_score,
+            improvement=best_score - baseline_score, baseline_config=dict(snap.values),
+            winner_config=dict(selection["winner_config"]), winner_config_id=winner_config_id,
             selected_on="validation", total_search_cost=total_cost,
             holdout_improvement=holdout_improvement, simulated=self.simulated)
 
@@ -406,17 +555,31 @@ class OptimizationService:
                   "are not production measurements."] if study["simulated"] else []),
         }
         if summary.get("winner_config"):
+            winner_val = [e for e in self.repo.list_evaluations(study_id=study_id, kind="validation")
+                          if e["config_id"] == summary["winner_config_id"]]
             report["winner"] = {"config": summary["winner_config"],
                                 "config_id": summary["winner_config_id"],
                                 "trial": summary.get("winner_trial"),
-                                "validation": evals["validation"]["aggregate"].metrics
-                                if "validation" in evals else None}
-            report["holdout"] = {
-                "baseline": evals["baseline_holdout"]["aggregate"].metrics,
-                "winner": evals["holdout"]["aggregate"].metrics,
-                "improvement_in_scalar_score": summary.get("holdout_improvement"),
-            }
+                                "validation": winner_val[-1]["aggregate"].metrics
+                                if winner_val else None}
+            if summary.get("holdout_evaluation_id"):  # absent when the holdout was consumed earlier
+                report["holdout"] = {
+                    "baseline": evals["baseline_holdout"]["aggregate"].metrics,
+                    "winner": evals["holdout"]["aggregate"].metrics,
+                    "improvement_in_scalar_score": summary.get("holdout_improvement"),
+                }
         return report
+
+    # ------------------------------------------------------------ analytics (train data only)
+    def analyze(self, study_id: str, kind: str, **kw: Any) -> dict[str, Any]:
+        return self.analytics.run(study_id, kind, **kw)
+
+    def analytics_report(self, study_id: str, **kw: Any) -> dict[str, Any]:
+        return self.analytics.report(study_id, self.report, **kw)
+
+    def compare_evaluations(self, baseline_evaluation_id: str, candidate_evaluation_id: str,
+                            **kw: Any) -> dict[str, Any]:
+        return self.analytics.compare(baseline_evaluation_id, candidate_evaluation_id, **kw)
 
     def export_configuration(self, study_id: str, fmt: str, approved_by: str) -> dict[str, Any]:
         study = self.repo.get_study(study_id)
